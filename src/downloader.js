@@ -169,9 +169,51 @@ async function bufferToSticker(buffer, isVideo = false) {
   }
 }
 
+/**
+ * Fallback TikTok audio (MP3) downloader via tikwm public API.
+ */
+async function downloadTikTokAudioFallback(url) {
+  const res = await axios.get('https://www.tikwm.com/api/', {
+    params: { url },
+    timeout: 20000
+  });
+  const data = res.data && res.data.data;
+  const audioUrl = data?.music || data?.music_info?.play;
+  if (!audioUrl) {
+    throw new Error('TikTok audio tidak ditemukan.');
+  }
+  const audioRes = await axios.get(audioUrl, { responseType: 'arraybuffer', timeout: 30000 });
+  const filePath = makeTempPath('mp3');
+  fs.writeFileSync(filePath, Buffer.from(audioRes.data));
+  return {
+    filePath,
+    title: data.music_info?.title || data.title || 'TikTok Audio',
+    sizeMb: (audioRes.data.byteLength / (1024 * 1024)).toFixed(2),
+    cleanup: () => safeUnlink(filePath)
+  };
+}
+
+/**
+ * Convert a WhatsApp WebP sticker buffer back into a PNG image buffer.
+ */
+async function stickerToImage(buffer) {
+  const inPath = makeTempPath('webp');
+  const outPath = makeTempPath('png');
+  fs.writeFileSync(inPath, buffer);
+  try {
+    await runFfmpeg(['-y', '-i', inPath, outPath]);
+    return fs.readFileSync(outPath);
+  } finally {
+    safeUnlink(inPath);
+    safeUnlink(outPath);
+  }
+}
+
 module.exports = {
   downloadVideo,
   downloadAudio,
   downloadTikTokFallback,
-  bufferToSticker
+  downloadTikTokAudioFallback,
+  bufferToSticker,
+  stickerToImage
 };

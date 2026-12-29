@@ -2,15 +2,96 @@ const TOKEN_KEY = 'wa_panel_token';
 let socket = null;
 let token = localStorage.getItem(TOKEN_KEY) || '';
 let toastTimer = null;
+let currentPrefix = '.';
 
 const el = (id) => document.getElementById(id);
+
+const MENU_CATEGORIES = [
+  {
+    title: 'Downloader Sosmed',
+    items: [
+      { cmd: 'tt <url>', desc: 'Video TikTok no WM' },
+      { cmd: 'ttmp3 <url>', desc: 'Audio MP3 TikTok' },
+      { cmd: 'ig <url>', desc: 'Reels / Post IG' },
+      { cmd: 'ytmp4 <url>', desc: 'Video YouTube' },
+      { cmd: 'ytmp3 <url>', desc: 'Audio MP3 YouTube' },
+      { cmd: 'fb <url>', desc: 'Video Facebook' },
+      { cmd: 'tw <url>', desc: 'Video X / Twitter' },
+      { cmd: 'pin <url>', desc: 'Media Pinterest' },
+      { cmd: 'dl <url>', desc: 'Auto-detect link' }
+    ]
+  },
+  {
+    title: 'Kreator & Media',
+    items: [
+      { cmd: 's', desc: 'Buat stiker WA' },
+      { cmd: 'toimg', desc: 'Stiker ke gambar PNG' },
+      { cmd: 'qr <teks>', desc: 'Buat QR Code' }
+    ]
+  },
+  {
+    title: 'Utilitas & Info',
+    items: [
+      { cmd: 'short <url>', desc: 'Perpendek link' },
+      { cmd: 'calc <rumus>', desc: 'Kalkulator cepat' },
+      { cmd: 'cuaca <kota>', desc: 'Cek cuaca real-time' },
+      { cmd: 'wiki <judul>', desc: 'Ringkasan Wikipedia' },
+      { cmd: 'tr en <teks>', desc: 'Terjemahkan teks' },
+      { cmd: 'waktu', desc: 'WIB / WITA / WIT' },
+      { cmd: 'random 1 100', desc: 'Angka acak' },
+      { cmd: 'pilih a | b', desc: 'Pilih opsi acak' }
+    ]
+  },
+  {
+    title: 'Grup & Bot',
+    items: [
+      { cmd: 'hidetag <pesan>', desc: 'Tag semua tersembunyi' },
+      { cmd: 'tagall <pesan>', desc: 'Mention semua anggota' },
+      { cmd: 'infogrup', desc: 'Info detail grup' },
+      { cmd: 'menu', desc: 'Tampilkan semua fitur' },
+      { cmd: 'ping', desc: 'Cek respon bot' },
+      { cmd: 'status', desc: 'Uptime & memori' }
+    ]
+  }
+];
+
+function renderMenuGrid(prefix) {
+  const grid = el('menu-commands-grid');
+  if (!grid) return;
+  const p = prefix || '.';
+  grid.innerHTML = MENU_CATEGORIES.map((cat) => {
+    const itemsHtml = cat.items
+      .map(
+        (it) => `
+        <button type="button" class="cmd-chip" data-copy="${p}${it.cmd}">
+          <div>
+            <code>${p}${it.cmd}</code><br />
+            <span>${it.desc}</span>
+          </div>
+          <span>Salin</span>
+        </button>`
+      )
+      .join('');
+    return `<div class="menu-cat"><h3>${cat.title}</h3><div class="menu-items">${itemsHtml}</div></div>`;
+  }).join('');
+
+  grid.querySelectorAll('.cmd-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const text = btn.dataset.copy;
+      navigator.clipboard?.writeText(text).then(
+        () => showToast(`Disalin: ${text}`),
+        () => showToast(text)
+      );
+    });
+  });
+}
 
 function showToast(msg) {
   const t = el('toast');
   t.textContent = msg;
   t.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), 2400);
 }
 
 function formatUptime(sec) {
@@ -78,17 +159,19 @@ function renderState(state) {
   el('stat-commands').textContent = state.commandsHandled ?? 0;
 
   if (state.settings) {
+    currentPrefix = state.settings.prefix || '.';
     el('header-bot-name').textContent = state.settings.botName || 'WA Media Bot';
     if (document.activeElement !== el('input-bot-name')) {
       el('input-bot-name').value = state.settings.botName || '';
     }
     if (document.activeElement !== el('input-prefix')) {
-      el('input-prefix').value = state.settings.prefix || '.';
+      el('input-prefix').value = currentPrefix;
     }
     document.querySelectorAll('.toggle[data-feature]').forEach((input) => {
       const key = input.dataset.feature;
       input.checked = Boolean(state.settings.features?.[key]);
     });
+    renderMenuGrid(currentPrefix);
   }
 
   if (state.status === 'connected' && state.user) {
@@ -139,9 +222,7 @@ async function apiFetch(url, options = {}) {
 }
 
 function connectSocket() {
-  if (socket) {
-    socket.disconnect();
-  }
+  if (socket) socket.disconnect();
   socket = io({ auth: { token } });
 
   socket.on('connect_error', () => {
@@ -151,21 +232,26 @@ function connectSocket() {
     el('auth-screen').classList.remove('hidden');
   });
 
-  socket.on('state', (state) => {
-    renderState(state);
-  });
-
-  socket.on('log', () => {
-    // State event keeps logs synced; fetch lightly only if needed
-  });
+  socket.on('state', (state) => renderState(state));
 }
 
 function showDashboard(initialState) {
   el('auth-screen').classList.add('hidden');
   el('app').classList.remove('hidden');
+  renderMenuGrid(currentPrefix);
   if (initialState) renderState(initialState);
   connectSocket();
 }
+
+// Primary navigation bar
+document.querySelectorAll('.nav-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.nav-section').forEach((s) => s.classList.remove('active'));
+    btn.classList.add('active');
+    el(`section-${btn.dataset.section}`).classList.add('active');
+  });
+});
 
 // Login form
 el('login-form').addEventListener('submit', async (e) => {
@@ -199,7 +285,7 @@ el('btn-panel-logout').addEventListener('click', () => {
   el('panel-password').value = '';
 });
 
-// Tabs
+// Tabs (QR / Pairing)
 document.querySelectorAll('.tab').forEach((btn) => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));

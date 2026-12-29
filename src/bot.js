@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const pino = require('pino');
 const QRCode = require('qrcode');
+const axios = require('axios');
 const {
   default: makeWASocket,
   useMultiFileAuthState,
@@ -14,7 +15,9 @@ const {
   downloadVideo,
   downloadAudio,
   downloadTikTokFallback,
-  bufferToSticker
+  downloadTikTokAudioFallback,
+  bufferToSticker,
+  stickerToImage
 } = require('./downloader');
 
 const AUTH_DIR = path.resolve(process.env.AUTH_DIR || path.join(__dirname, '..', 'auth_info'));
@@ -31,15 +34,82 @@ const DEFAULT_SETTINGS = {
     youtube: true,
     facebook: true,
     twitter: true,
-    sticker: true
+    pinterest: true,
+    sticker: true,
+    tools: true,
+    group: true
   }
 };
+
+function safeCalc(expr) {
+  const clean = String(expr || '').replace(/[^0-9+\-*/().%\s]/g, '').trim();
+  if (!clean || clean.length > 60) {
+    throw new Error('Ekspresi tidak valid. Hanya angka dan operator + - * / ( ) %');
+  }
+  // eslint-disable-next-line no-new-func
+  const val = Function(`"use strict"; return (${clean})`)();
+  if (typeof val !== 'number' || !Number.isFinite(val)) {
+    throw new Error('Hasil perhitungan tidak valid.');
+  }
+  return val;
+}
+
+function buildMenuText(botName, prefix, features) {
+  const flag = (on) => (on ? '✅' : '⛔');
+  return [
+    `╭─「 *${botName}* 」`,
+    `│ Prefix: \`${prefix}\``,
+    `│ Total Kategori: 4`,
+    `╰──────────────────`,
+    '',
+    `╭─「 *📥 DOWNLOADER SOSMED* 」`,
+    `│ ${flag(features.tiktok)} \`${prefix}tt <url>\` — Video TikTok (no WM)`,
+    `│ ${flag(features.tiktok)} \`${prefix}ttmp3 <url>\` — Audio MP3 TikTok`,
+    `│ ${flag(features.instagram)} \`${prefix}ig <url>\` — Reels / Post IG`,
+    `│ ${flag(features.youtube)} \`${prefix}ytmp4 <url>\` — Video YouTube`,
+    `│ ${flag(features.youtube)} \`${prefix}ytmp3 <url>\` — Audio MP3 YouTube`,
+    `│ ${flag(features.facebook)} \`${prefix}fb <url>\` — Video Facebook`,
+    `│ ${flag(features.twitter)} \`${prefix}tw <url>\` — Video X / Twitter`,
+    `│ ${flag(features.pinterest)} \`${prefix}pin <url>\` — Media Pinterest`,
+    `│ ✅ \`${prefix}dl <url>\` — Auto-detect downloader`,
+    `╰──────────────────`,
+    '',
+    `╭─「 *🎨 KREATOR & MEDIA* 」`,
+    `│ ${flag(features.sticker)} \`${prefix}s\` / \`${prefix}sticker\` — Gambar/video jadi stiker`,
+    `│ ${flag(features.sticker)} \`${prefix}toimg\` — Stiker jadi gambar PNG`,
+    `│ ${flag(features.tools)} \`${prefix}qr <teks/url>\` — Buat QR Code`,
+    `╰──────────────────`,
+    '',
+    `╭─「 *🛠️ UTILITAS & INFO* 」`,
+    `│ ${flag(features.tools)} \`${prefix}short <url>\` — Perpendek link`,
+    `│ ${flag(features.tools)} \`${prefix}calc <rumus>\` — Kalkulator cepat`,
+    `│ ${flag(features.tools)} \`${prefix}cuaca <kota>\` — Cek cuaca hari ini`,
+    `│ ${flag(features.tools)} \`${prefix}wiki <judul>\` — Ringkasan Wikipedia ID`,
+    `│ ${flag(features.tools)} \`${prefix}tr <kode> <teks>\` — Terjemah teks (cth: en halo)`,
+    `│ ${flag(features.tools)} \`${prefix}waktu\` — Jam WIB / WITA / WIT`,
+    `│ ${flag(features.tools)} \`${prefix}random <min> <max>\` — Angka acak`,
+    `│ ${flag(features.tools)} \`${prefix}pilih a | b | c\` — Pilih opsi acak`,
+    `╰──────────────────`,
+    '',
+    `╭─「 *👥 FITUR GRUP* 」`,
+    `│ ${flag(features.group)} \`${prefix}hidetag <pesan>\` — Tag semua (tersembunyi)`,
+    `│ ${flag(features.group)} \`${prefix}tagall <pesan>\` — Mention semua anggota`,
+    `│ ${flag(features.group)} \`${prefix}infogrup\` — Info detail grup`,
+    `╰──────────────────`,
+    '',
+    `╭─「 *🤖 BOT* 」`,
+    `│ • \`${prefix}menu\` / \`${prefix}allmenu\` — Semua fitur`,
+    `│ • \`${prefix}ping\` — Cek respon bot`,
+    `│ • \`${prefix}status\` — Status & uptime bot`,
+    `╰──────────────────`
+  ].join('\n');
+}
 
 class WhatsAppBotManager {
   constructor(onEvent) {
     this.onEvent = onEvent || (() => {});
     this.sock = null;
-    this.status = 'disconnected'; // disconnected | connecting | qr | connected
+    this.status = 'disconnected';
     this.qrDataUrl = null;
     this.pairingCode = null;
     this.user = null;
@@ -285,6 +355,7 @@ class WhatsAppBotManager {
   async handleMessage(msg) {
     if (!msg.message || msg.key.fromMe) return;
     const jid = msg.key.remoteJid;
+    const isGroup = jid.endsWith('@g.us');
     const text = this.extractText(msg);
     const prefix = this.settings.prefix || '.';
 
@@ -296,31 +367,16 @@ class WhatsAppBotManager {
 
     const reply = (content) => this.sock.sendMessage(jid, content, { quoted: msg });
 
-    if (cmd === 'menu' || cmd === 'help') {
+    // MENU
+    if (cmd === 'menu' || cmd === 'help' || cmd === 'allmenu') {
       this.commandsHandled++;
       this.addLog('info', `Perintah ${prefix}${cmd} dari ${jid}`);
-      const menuText = [
-        `*${this.settings.botName}*`,
-        `Prefix: \`${prefix}\``,
-        '',
-        '*📥 Downloader Sosial Media*',
-        `${features.tiktok ? '✅' : '⛔'} \`${prefix}tt <url>\` — Download TikTok`,
-        `${features.instagram ? '✅' : '⛔'} \`${prefix}ig <url>\` — Download Instagram`,
-        `${features.youtube ? '✅' : '⛔'} \`${prefix}ytmp4 <url>\` — YouTube Video`,
-        `${features.youtube ? '✅' : '⛔'} \`${prefix}ytmp3 <url>\` — YouTube Audio`,
-        `${features.facebook ? '✅' : '⛔'} \`${prefix}fb <url>\` — Download Facebook`,
-        `${features.twitter ? '✅' : '⛔'} \`${prefix}tw <url>\` — Download X/Twitter`,
-        '',
-        '*🎨 Kreator & Utilitas*',
-        `${features.sticker ? '✅' : '⛔'} \`${prefix}s\` / \`${prefix}sticker\` — Buat stiker`,
-        `• \`${prefix}ping\` — Cek respon bot`,
-        `• \`${prefix}status\` — Info bot`
-      ].join('\n');
-      await reply({ text: menuText });
+      await reply({ text: buildMenuText(this.settings.botName, prefix, features) });
       this.emitState();
       return;
     }
 
+    // PING
     if (cmd === 'ping') {
       this.commandsHandled++;
       const latency = Date.now() - (msg.messageTimestamp ? Number(msg.messageTimestamp) * 1000 : Date.now());
@@ -329,19 +385,28 @@ class WhatsAppBotManager {
       return;
     }
 
+    // STATUS
     if (cmd === 'status') {
       this.commandsHandled++;
       const uptime = Math.floor((Date.now() - this.startedAt) / 1000);
       const mins = Math.floor(uptime / 60);
       const hrs = Math.floor(mins / 60);
+      const memMb = (process.memoryUsage().rss / (1024 * 1024)).toFixed(1);
       await reply({
-        text: `*Status ${this.settings.botName}*\n• Status: Terhubung\n• Uptime: ${hrs}j ${mins % 60}m ${uptime % 60}d\n• Perintah diproses: ${this.commandsHandled}`
+        text: [
+          `*Status ${this.settings.botName}*`,
+          `• Status: Terhubung`,
+          `• Uptime: ${hrs}j ${mins % 60}m ${uptime % 60}d`,
+          `• Memori: ${memMb} MB`,
+          `• Perintah diproses: ${this.commandsHandled}`,
+          `• Prefix: \`${prefix}\``
+        ].join('\n')
       });
       this.emitState();
       return;
     }
 
-    // Sticker maker
+    // STICKER MAKER
     if (cmd === 's' || cmd === 'sticker') {
       if (!features.sticker) return reply({ text: 'Fitur sticker sedang dinonaktifkan dari panel.' });
       this.commandsHandled++;
@@ -370,7 +435,253 @@ class WhatsAppBotManager {
       return;
     }
 
-    // Video downloaders
+    // STICKER TO IMAGE
+    if (cmd === 'toimg') {
+      if (!features.sticker) return reply({ text: 'Fitur sticker/toimg sedang dinonaktifkan dari panel.' });
+      const quoted = msg.message.extendedTextMessage?.contextInfo?.quotedMessage;
+      if (!quoted?.stickerMessage) {
+        return reply({ text: `Reply sebuah stiker dengan perintah \`${prefix}toimg\`.` });
+      }
+      this.commandsHandled++;
+      await reply({ text: '⏳ Mengubah stiker ke gambar...' });
+      try {
+        const buffer = await downloadMediaMessage({ key: msg.key, message: quoted }, 'buffer', {});
+        const png = await stickerToImage(buffer);
+        await reply({ image: png, caption: '✅ Stiker berhasil diubah ke gambar.' });
+      } catch (err) {
+        this.addLog('error', `toimg gagal: ${err.message}`);
+        await reply({ text: `Gagal mengubah stiker: ${err.message}` });
+      }
+      this.emitState();
+      return;
+    }
+
+    // TOOLS: QR CODE
+    if (cmd === 'qr') {
+      if (!features.tools) return reply({ text: 'Fitur tools sedang dinonaktifkan dari panel.' });
+      if (!arg) return reply({ text: `Contoh: \`${prefix}qr https://google.com\`` });
+      this.commandsHandled++;
+      try {
+        const png = await QRCode.toBuffer(arg, { width: 512, margin: 2 });
+        await reply({ image: png, caption: `✅ QR Code untuk:\n${arg}` });
+      } catch (err) {
+        await reply({ text: `Gagal membuat QR Code: ${err.message}` });
+      }
+      this.emitState();
+      return;
+    }
+
+    // TOOLS: SHORTLINK
+    if (cmd === 'short') {
+      if (!features.tools) return reply({ text: 'Fitur tools sedang dinonaktifkan dari panel.' });
+      if (!arg || !/^https?:\/\//i.test(arg)) {
+        return reply({ text: `Masukkan URL valid.\nContoh: \`${prefix}short https://example.com\`` });
+      }
+      this.commandsHandled++;
+      try {
+        const res = await axios.get('https://tinyurl.com/api-create.php', { params: { url: arg }, timeout: 15000 });
+        await reply({ text: `🔗 *Link Dipendekkan*\n${res.data}` });
+      } catch (err) {
+        await reply({ text: 'Gagal memendekkan tautan.' });
+      }
+      this.emitState();
+      return;
+    }
+
+    // TOOLS: CALC
+    if (cmd === 'calc' || cmd === 'hitung') {
+      if (!features.tools) return reply({ text: 'Fitur tools sedang dinonaktifkan dari panel.' });
+      if (!arg) return reply({ text: `Contoh: \`${prefix}calc (12 + 8) * 5\`` });
+      this.commandsHandled++;
+      try {
+        const result = safeCalc(arg);
+        await reply({ text: `🧮 ${arg} = *${result}*` });
+      } catch (err) {
+        await reply({ text: err.message });
+      }
+      this.emitState();
+      return;
+    }
+
+    // TOOLS: CUACA
+    if (cmd === 'cuaca') {
+      if (!features.tools) return reply({ text: 'Fitur tools sedang dinonaktifkan dari panel.' });
+      if (!arg) return reply({ text: `Contoh: \`${prefix}cuaca Jakarta\`` });
+      this.commandsHandled++;
+      try {
+        const res = await axios.get(`https://wttr.in/${encodeURIComponent(arg)}?format=j1`, { timeout: 15000 });
+        const cur = res.data?.current_condition?.[0];
+        if (!cur) throw new Error('Kota tidak ditemukan');
+        const desc = cur.weatherDesc?.[0]?.value || '-';
+        await reply({
+          text: [
+            `🌤️ *Cuaca ${arg}*`,
+            `• Kondisi: ${desc}`,
+            `• Suhu: ${cur.temp_C}°C (terasa ${cur.FeelsLikeC}°C)`,
+            `• Kelembapan: ${cur.humidity}%`,
+            `• Angin: ${cur.windspeedKmph} km/jam`
+          ].join('\n')
+        });
+      } catch (_) {
+        await reply({ text: `Gagal mengambil data cuaca untuk *${arg}*.` });
+      }
+      this.emitState();
+      return;
+    }
+
+    // TOOLS: WIKIPEDIA ID
+    if (cmd === 'wiki') {
+      if (!features.tools) return reply({ text: 'Fitur tools sedang dinonaktifkan dari panel.' });
+      if (!arg) return reply({ text: `Contoh: \`${prefix}wiki Indonesia\`` });
+      this.commandsHandled++;
+      try {
+        const res = await axios.get(`https://id.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(arg)}`, {
+          timeout: 15000,
+          headers: { 'User-Agent': 'WA-Bot-Panel/1.0' }
+        });
+        const d = res.data;
+        await reply({
+          text: `📚 *${d.title}*\n\n${d.extract || 'Tidak ada ringkasan.'}\n\n${d.content_urls?.desktop?.page || ''}`
+        });
+      } catch (_) {
+        await reply({ text: `Artikel Wikipedia untuk *${arg}* tidak ditemukan.` });
+      }
+      this.emitState();
+      return;
+    }
+
+    // TOOLS: TRANSLATE
+    if (cmd === 'tr' || cmd === 'translate') {
+      if (!features.tools) return reply({ text: 'Fitur tools sedang dinonaktifkan dari panel.' });
+      const lang = parts[0];
+      const phrase = parts.slice(1).join(' ');
+      if (!lang || !phrase) {
+        return reply({ text: `Contoh: \`${prefix}tr en selamat pagi\`` });
+      }
+      this.commandsHandled++;
+      try {
+        const res = await axios.get('https://api.mymemory.translated.net/get', {
+          params: { q: phrase, langpair: `id|${lang}` },
+          timeout: 15000
+        });
+        const translated = res.data?.responseData?.translatedText;
+        if (!translated) throw new Error('Kosong');
+        await reply({ text: `🌐 *Terjemahan (${lang})*\n${translated}` });
+      } catch (_) {
+        await reply({ text: 'Gagal menerjemahkan teks.' });
+      }
+      this.emitState();
+      return;
+    }
+
+    // TOOLS: WAKTU
+    if (cmd === 'waktu' || cmd === 'jam') {
+      if (!features.tools) return reply({ text: 'Fitur tools sedang dinonaktifkan dari panel.' });
+      this.commandsHandled++;
+      const now = new Date();
+      const fmt = (tz) => now.toLocaleString('id-ID', { timeZone: tz, dateStyle: 'medium', timeStyle: 'medium' });
+      await reply({
+        text: [
+          `🕒 *Waktu Indonesia Saat Ini*`,
+          `• WIB: ${fmt('Asia/Jakarta')}`,
+          `• WITA: ${fmt('Asia/Makassar')}`,
+          `• WIT: ${fmt('Asia/Jayapura')}`
+        ].join('\n')
+      });
+      this.emitState();
+      return;
+    }
+
+    // TOOLS: RANDOM
+    if (cmd === 'random') {
+      if (!features.tools) return reply({ text: 'Fitur tools sedang dinonaktifkan dari panel.' });
+      const min = Number(parts[0] ?? 1);
+      const max = Number(parts[1] ?? 100);
+      if (Number.isNaN(min) || Number.isNaN(max) || max < min) {
+        return reply({ text: `Contoh: \`${prefix}random 1 100\`` });
+      }
+      this.commandsHandled++;
+      const n = Math.floor(Math.random() * (max - min + 1)) + min;
+      await reply({ text: `🎲 Angka acak (${min}–${max}): *${n}*` });
+      this.emitState();
+      return;
+    }
+
+    // TOOLS: PILIH
+    if (cmd === 'pilih') {
+      if (!features.tools) return reply({ text: 'Fitur tools sedang dinonaktifkan dari panel.' });
+      const options = arg.split('|').map((s) => s.trim()).filter(Boolean);
+      if (options.length < 2) {
+        return reply({ text: `Contoh: \`${prefix}pilih bakso | mie ayam | nasi goreng\`` });
+      }
+      this.commandsHandled++;
+      const pick = options[Math.floor(Math.random() * options.length)];
+      await reply({ text: `🎯 Pilihan bot: *${pick}*` });
+      this.emitState();
+      return;
+    }
+
+    // GROUP FEATURES
+    if (cmd === 'hidetag' || cmd === 'tagall' || cmd === 'infogrup') {
+      if (!features.group) return reply({ text: 'Fitur grup sedang dinonaktifkan dari panel.' });
+      if (!isGroup) return reply({ text: 'Perintah ini hanya bisa digunakan di dalam grup.' });
+      this.commandsHandled++;
+      try {
+        const meta = await this.sock.groupMetadata(jid);
+        const mentions = meta.participants.map((p) => p.id);
+
+        if (cmd === 'infogrup') {
+          await reply({
+            text: [
+              `👥 *Info Grup*`,
+              `• Nama: ${meta.subject}`,
+              `• Anggota: ${meta.participants.length}`,
+              `• Deskripsi: ${meta.desc || '-'}`
+            ].join('\n')
+          });
+        } else if (cmd === 'hidetag') {
+          await this.sock.sendMessage(jid, { text: arg || 'Pemberitahuan grup!', mentions });
+        } else {
+          const list = meta.participants.map((p) => `@${p.id.split('@')[0]}`).join('\n');
+          await this.sock.sendMessage(jid, {
+            text: `${arg ? `*${arg}*\n\n` : ''}${list}`,
+            mentions
+          });
+        }
+      } catch (err) {
+        await reply({ text: `Gagal menjalankan perintah grup: ${err.message}` });
+      }
+      this.emitState();
+      return;
+    }
+
+    // TIKTOK AUDIO
+    if (cmd === 'ttmp3') {
+      if (!features.tiktok) return reply({ text: 'Fitur TikTok sedang dinonaktifkan dari panel.' });
+      if (!arg || !/^https?:\/\//i.test(arg)) {
+        return reply({ text: `Contoh: \`${prefix}ttmp3 https://vt.tiktok.com/...\`` });
+      }
+      this.commandsHandled++;
+      await reply({ text: '⏳ Mengunduh audio TikTok...' });
+      let result;
+      try {
+        result = await downloadTikTokAudioFallback(arg);
+        await reply({
+          audio: fs.readFileSync(result.filePath),
+          mimetype: 'audio/mpeg',
+          fileName: 'tiktok.mp3'
+        });
+      } catch (err) {
+        this.addLog('error', `ttmp3 gagal: ${err.message}`);
+        await reply({ text: '❌ Gagal mengunduh audio TikTok.' });
+      } finally {
+        if (result && result.cleanup) result.cleanup();
+      }
+      this.emitState();
+      return;
+    }
+
+    // VIDEO DOWNLOADERS
     const downloaderMap = {
       tt: { key: 'tiktok', label: 'TikTok' },
       tiktok: { key: 'tiktok', label: 'TikTok' },
@@ -380,12 +691,16 @@ class WhatsAppBotManager {
       yt: { key: 'youtube', label: 'YouTube Video' },
       fb: { key: 'facebook', label: 'Facebook' },
       tw: { key: 'twitter', label: 'X / Twitter' },
-      x: { key: 'twitter', label: 'X / Twitter' }
+      x: { key: 'twitter', label: 'X / Twitter' },
+      pin: { key: 'pinterest', label: 'Pinterest' },
+      dl: { key: 'auto', label: 'Media' }
     };
 
     if (downloaderMap[cmd]) {
       const info = downloaderMap[cmd];
-      if (!features[info.key]) return reply({ text: `Fitur ${info.label} sedang dinonaktifkan dari panel.` });
+      if (info.key !== 'auto' && !features[info.key]) {
+        return reply({ text: `Fitur ${info.label} sedang dinonaktifkan dari panel.` });
+      }
       if (!arg || !/^https?:\/\//i.test(arg)) {
         return reply({ text: `Masukkan tautan ${info.label} yang valid.\nContoh: \`${prefix}${cmd} https://...\`` });
       }
@@ -395,7 +710,7 @@ class WhatsAppBotManager {
 
       let result;
       try {
-        if (info.key === 'tiktok') {
+        if (info.key === 'tiktok' || (info.key === 'auto' && /tiktok\.com/i.test(arg))) {
           try {
             result = await downloadTikTokFallback(arg);
           } catch (_) {
@@ -416,7 +731,7 @@ class WhatsAppBotManager {
       return;
     }
 
-    // YouTube Audio MP3
+    // YOUTUBE AUDIO MP3
     if (cmd === 'ytmp3' || cmd === 'mp3') {
       if (!features.youtube) return reply({ text: 'Fitur YouTube sedang dinonaktifkan dari panel.' });
       if (!arg || !/^https?:\/\//i.test(arg)) {
