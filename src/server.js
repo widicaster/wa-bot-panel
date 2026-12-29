@@ -81,6 +81,17 @@ app.post('/api/settings', authMiddleware, (req, res) => {
   res.json({ ok: true, settings: updated });
 });
 
+app.post('/api/ai/save', authMiddleware, (req, res) => {
+  const { apiKey, systemPrompt } = req.body || {};
+  const updated = bot.saveAiConfig({ apiKey, systemPrompt });
+  res.json({ ok: true, settings: updated });
+});
+
+app.post('/api/ai/clear', authMiddleware, (_req, res) => {
+  const updated = bot.clearAiConfig();
+  res.json({ ok: true, settings: updated });
+});
+
 io.use((socket, next) => {
   const token = socket.handshake.auth?.token;
   if (!isValidToken(token)) {

@@ -197,19 +197,39 @@
           </label>
           <label class="toggle-item">
             <div>
-              <strong>Utilitas &amp; Info</strong>
-              <span class="muted small-text"><code>.qr</code>, <code>.short</code>, <code>.calc</code>, <code>.cuaca</code>, <code>.wiki</code>, <code>.tr</code></span>
+              <strong>AI Assistant</strong>
+              <span class="muted small-text"><code>.ai</code> / <code>.ask</code></span>
             </div>
-            <input type="checkbox" class="toggle" data-feature="tools" />
-          </label>
-          <label class="toggle-item">
-            <div>
-              <strong>Fitur Grup</strong>
-              <span class="muted small-text"><code>.hidetag</code>, <code>.tagall</code>, <code>.infogrup</code></span>
-            </div>
-            <input type="checkbox" class="toggle" data-feature="group" />
+            <input type="checkbox" class="toggle" data-feature="ai" />
           </label>
         </div>
+      </div>
+
+      <div class="card mt-12">
+        <div class="card-header">
+          <h2>Pengaturan AI (Paste API Key)</h2>
+          <span id="ai-status-pill" class="pill pill-offline">Belum diatur</span>
+        </div>
+        <form id="ai-form" class="pairing-form">
+          <label for="input-ai-key">API Key / Token (Gemini, OpenAI, Groq, atau Anthropic)</label>
+          <input
+            type="password"
+            id="input-ai-key"
+            placeholder="Paste API key di sini (AIza... / sk-... / gsk_...)"
+            autocomplete="off"
+          />
+          <span id="ai-masked-info" class="muted small-text hidden"></span>
+          <label for="input-ai-prompt">Instruksi / Gaya Bahasa AI (Opsional)</label>
+          <input
+            type="text"
+            id="input-ai-prompt"
+            placeholder="Contoh: Jawab santai dan singkat dalam bahasa Indonesia"
+          />
+          <div class="btn-group">
+            <button type="submit" class="btn btn-primary" style="flex:1">Simpan &amp; Hubungkan AI</button>
+            <button type="button" id="btn-ai-clear" class="btn btn-danger btn-sm">Hapus Key</button>
+          </div>
+        </form>
       </div>
     </section>
 

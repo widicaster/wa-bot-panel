@@ -8,6 +8,13 @@ const el = (id) => document.getElementById(id);
 
 const MENU_CATEGORIES = [
   {
+    title: 'AI Assistant',
+    items: [
+      { cmd: 'ai <pertanyaan>', desc: 'Tanya jawab dengan AI' },
+      { cmd: 'ask <pertanyaan>', desc: 'Alias tanya AI' }
+    ]
+  },
+  {
     title: 'Downloader Sosmed',
     items: [
       { cmd: 'tt <url>', desc: 'Video TikTok no WM' },
@@ -25,29 +32,12 @@ const MENU_CATEGORIES = [
     title: 'Kreator & Media',
     items: [
       { cmd: 's', desc: 'Buat stiker WA' },
-      { cmd: 'toimg', desc: 'Stiker ke gambar PNG' },
-      { cmd: 'qr <teks>', desc: 'Buat QR Code' }
+      { cmd: 'toimg', desc: 'Stiker ke gambar PNG' }
     ]
   },
   {
-    title: 'Utilitas & Info',
+    title: 'Bot',
     items: [
-      { cmd: 'short <url>', desc: 'Perpendek link' },
-      { cmd: 'calc <rumus>', desc: 'Kalkulator cepat' },
-      { cmd: 'cuaca <kota>', desc: 'Cek cuaca real-time' },
-      { cmd: 'wiki <judul>', desc: 'Ringkasan Wikipedia' },
-      { cmd: 'tr en <teks>', desc: 'Terjemahkan teks' },
-      { cmd: 'waktu', desc: 'WIB / WITA / WIT' },
-      { cmd: 'random 1 100', desc: 'Angka acak' },
-      { cmd: 'pilih a | b', desc: 'Pilih opsi acak' }
-    ]
-  },
-  {
-    title: 'Grup & Bot',
-    items: [
-      { cmd: 'hidetag <pesan>', desc: 'Tag semua tersembunyi' },
-      { cmd: 'tagall <pesan>', desc: 'Mention semua anggota' },
-      { cmd: 'infogrup', desc: 'Info detail grup' },
       { cmd: 'menu', desc: 'Tampilkan semua fitur' },
       { cmd: 'ping', desc: 'Cek respon bot' },
       { cmd: 'status', desc: 'Uptime & memori' }
@@ -171,6 +161,24 @@ function renderState(state) {
       const key = input.dataset.feature;
       input.checked = Boolean(state.settings.features?.[key]);
     });
+    if (state.settings.ai) {
+      const ai = state.settings.ai;
+      const aiPill = el('ai-status-pill');
+      const maskedInfo = el('ai-masked-info');
+      if (ai.hasKey) {
+        aiPill.textContent = `Terhubung: ${ai.providerLabel}`;
+        aiPill.className = 'pill pill-online';
+        maskedInfo.textContent = `Key aktif: ${ai.maskedKey} (biarkan kosong jika tidak ingin mengganti)`;
+        maskedInfo.classList.remove('hidden');
+      } else {
+        aiPill.textContent = 'Belum diatur';
+        aiPill.className = 'pill pill-offline';
+        maskedInfo.classList.add('hidden');
+      }
+      if (document.activeElement !== el('input-ai-prompt')) {
+        el('input-ai-prompt').value = ai.systemPrompt || '';
+      }
+    }
     renderMenuGrid(currentPrefix);
   }
 
@@ -373,6 +381,36 @@ document.querySelectorAll('.toggle[data-feature]').forEach((input) => {
       showToast(`Gagal: ${err.message}`);
     }
   });
+});
+
+// Save AI API Key & connect
+el('ai-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const apiKey = el('input-ai-key').value.trim();
+  const systemPrompt = el('input-ai-prompt').value.trim();
+  try {
+    const data = await apiFetch('/api/ai/save', {
+      method: 'POST',
+      body: JSON.stringify({ apiKey, systemPrompt })
+    });
+    el('input-ai-key').value = '';
+    const providerLabel = data.settings?.ai?.providerLabel || 'AI';
+    showToast(apiKey ? `AI terhubung (${providerLabel})` : 'Instruksi AI disimpan');
+  } catch (err) {
+    showToast(`Gagal: ${err.message}`);
+  }
+});
+
+// Clear AI API Key
+el('btn-ai-clear').addEventListener('click', async () => {
+  if (!confirm('Hapus API Key AI yang tersimpan?')) return;
+  try {
+    await apiFetch('/api/ai/clear', { method: 'POST' });
+    el('input-ai-key').value = '';
+    showToast('API Key AI dihapus');
+  } catch (err) {
+    showToast(`Gagal: ${err.message}`);
+  }
 });
 
 // Auto-login if token exists
