@@ -181,6 +181,24 @@ function renderState(state) {
         el('input-ai-prompt').value = ai.systemPrompt || '';
       }
     }
+    if (state.settings.gemini) {
+      const gm = state.settings.gemini;
+      const gmPill = el('gemini-status-pill');
+      const gmMasked = el('gemini-masked-info');
+      if (gm.hasKey) {
+        gmPill.textContent = 'Terhubung: Google Gemini';
+        gmPill.className = 'pill pill-online';
+        gmMasked.textContent = `Key aktif: ${gm.maskedKey} (biarkan kosong jika tidak ingin mengganti)`;
+        gmMasked.classList.remove('hidden');
+      } else {
+        gmPill.textContent = 'Belum diatur';
+        gmPill.className = 'pill pill-offline';
+        gmMasked.classList.add('hidden');
+      }
+      if (document.activeElement !== el('input-gemini-prompt')) {
+        el('input-gemini-prompt').value = gm.systemPrompt || '';
+      }
+    }
     renderMenuGrid(currentPrefix);
   }
 
