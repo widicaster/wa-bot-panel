@@ -1,0 +1,22 @@
+{
+  "name": "wa-bot-panel",
+  "version": "1.0.0",
+  "description": "WhatsApp Bot with clean mobile-friendly Web Panel (QR & Pairing Code) and Social Media Downloader",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.9",
+    "axios": "^1.7.7",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "pino": "^9.4.0",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.0"
+  }
+}

@@ -1,0 +1,300 @@
+const TOKEN_KEY = 'wa_panel_token';
+let socket = null;
+let token = localStorage.getItem(TOKEN_KEY) || '';
+let toastTimer = null;
+
+const el = (id) => document.getElementById(id);
+
+function showToast(msg) {
+  const t = el('toast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+}
+
+function formatUptime(sec) {
+  const s = Number(sec || 0);
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d}h ${h}j`;
+  if (h > 0) return `${h}j ${m}m`;
+  return `${m}m ${s % 60}d`;
+}
+
+function formatTime(iso) {
+  try {
+    return new Date(iso).toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit'
+    });
+  } catch {
+    return '';
+  }
+}
+
+function renderLogs(logs) {
+  const list = el('logs-list');
+  if (!logs || !logs.length) {
+    list.innerHTML = '<div class="muted small-text">Belum ada aktivitas.</div>';
+    return;
+  }
+  list.innerHTML = logs
+    .map((entry) => {
+      const cls =
+        entry.level === 'error'
+          ? 'log-error'
+          : entry.level === 'success'
+            ? 'log-success'
+            : entry.level === 'warn'
+              ? 'log-warn'
+              : '';
+      const safeMsg = String(entry.message || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      return `<div class="log-entry ${cls}"><span class="log-time">${formatTime(entry.time)}</span><span>${safeMsg}</span></div>`;
+    })
+    .join('');
+}
+
+function renderState(state) {
+  const statusMap = {
+    connected: { text: 'Terhubung', cls: 'pill-online' },
+    qr: { text: 'Menunggu Login', cls: 'pill-qr' },
+    connecting: { text: 'Menghubungkan', cls: 'pill-qr' },
+    disconnected: { text: 'Terputus', cls: 'pill-offline' }
+  };
+  const info = statusMap[state.status] || statusMap.disconnected;
+
+  const pill = el('status-pill');
+  pill.textContent = info.text;
+  pill.className = `pill ${info.cls}`;
+
+  el('stat-status').textContent = info.text;
+  el('stat-uptime').textContent = formatUptime(state.uptimeSec);
+  el('stat-commands').textContent = state.commandsHandled ?? 0;
+
+  if (state.settings) {
+    el('header-bot-name').textContent = state.settings.botName || 'WA Media Bot';
+    if (document.activeElement !== el('input-bot-name')) {
+      el('input-bot-name').value = state.settings.botName || '';
+    }
+    if (document.activeElement !== el('input-prefix')) {
+      el('input-prefix').value = state.settings.prefix || '.';
+    }
+    document.querySelectorAll('.toggle[data-feature]').forEach((input) => {
+      const key = input.dataset.feature;
+      input.checked = Boolean(state.settings.features?.[key]);
+    });
+  }
+
+  if (state.status === 'connected' && state.user) {
+    const cleanId = String(state.user.id || '').split(':')[0];
+    el('header-user').textContent = `${state.user.name} (+${cleanId})`;
+    el('connected-view').classList.remove('hidden');
+    el('connected-jid').textContent = `${state.user.name} • +${cleanId}`;
+    el('login-methods').classList.add('hidden');
+  } else {
+    el('header-user').textContent = 'Belum terhubung';
+    el('connected-view').classList.add('hidden');
+    el('login-methods').classList.remove('hidden');
+
+    if (state.qr) {
+      el('qr-image').src = state.qr;
+      el('qr-image').classList.remove('hidden');
+      el('qr-placeholder').classList.add('hidden');
+    } else {
+      el('qr-image').classList.add('hidden');
+      el('qr-placeholder').classList.remove('hidden');
+    }
+
+    if (state.pairingCode) {
+      el('pairing-code-text').textContent = state.pairingCode;
+      el('pairing-result').classList.remove('hidden');
+    } else {
+      el('pairing-result').classList.add('hidden');
+    }
+  }
+
+  renderLogs(state.logs);
+}
+
+async function apiFetch(url, options = {}) {
+  const res = await fetch(url, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      'x-panel-token': token,
+      ...(options.headers || {})
+    }
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `HTTP ${res.status}`);
+  }
+  return data;
+}
+
+function connectSocket() {
+  if (socket) {
+    socket.disconnect();
+  }
+  socket = io({ auth: { token } });
+
+  socket.on('connect_error', () => {
+    localStorage.removeItem(TOKEN_KEY);
+    token = '';
+    el('app').classList.add('hidden');
+    el('auth-screen').classList.remove('hidden');
+  });
+
+  socket.on('state', (state) => {
+    renderState(state);
+  });
+
+  socket.on('log', () => {
+    // State event keeps logs synced; fetch lightly only if needed
+  });
+}
+
+function showDashboard(initialState) {
+  el('auth-screen').classList.add('hidden');
+  el('app').classList.remove('hidden');
+  if (initialState) renderState(initialState);
+  connectSocket();
+}
+
+// Login form
+el('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const pw = el('panel-password').value;
+  el('login-error').classList.add('hidden');
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: pw })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Password salah.');
+    token = pw;
+    localStorage.setItem(TOKEN_KEY, token);
+    showDashboard(data.state);
+  } catch (err) {
+    el('login-error').textContent = err.message;
+    el('login-error').classList.remove('hidden');
+  }
+});
+
+// Panel lock
+el('btn-panel-logout').addEventListener('click', () => {
+  localStorage.removeItem(TOKEN_KEY);
+  token = '';
+  if (socket) socket.disconnect();
+  el('app').classList.add('hidden');
+  el('auth-screen').classList.remove('hidden');
+  el('panel-password').value = '';
+});
+
+// Tabs
+document.querySelectorAll('.tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active');
+    el(`tab-${btn.dataset.tab}`).classList.add('active');
+  });
+});
+
+// Pairing code form
+el('pairing-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const phoneNumber = el('phone-input').value.trim();
+  const errEl = el('pairing-error');
+  errEl.classList.add('hidden');
+  const btn = e.target.querySelector('button');
+  btn.disabled = true;
+  btn.textContent = 'Meminta kode...';
+  try {
+    const data = await apiFetch('/api/pairing', {
+      method: 'POST',
+      body: JSON.stringify({ phoneNumber })
+    });
+    el('pairing-code-text').textContent = data.code;
+    el('pairing-result').classList.remove('hidden');
+    showToast('Pairing code berhasil dibuat');
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Dapatkan Pairing Code';
+  }
+});
+
+// Restart bot
+el('btn-restart').addEventListener('click', async () => {
+  try {
+    await apiFetch('/api/restart', { method: 'POST' });
+    showToast('Bot sedang di-restart...');
+  } catch (err) {
+    showToast(`Gagal: ${err.message}`);
+  }
+});
+
+// Logout WA
+el('btn-wa-logout').addEventListener('click', async () => {
+  if (!confirm('Yakin ingin logout dari WhatsApp dan menghapus sesi?')) return;
+  try {
+    await apiFetch('/api/logout', { method: 'POST' });
+    showToast('Logout berhasil');
+  } catch (err) {
+    showToast(`Gagal: ${err.message}`);
+  }
+});
+
+// Save general settings
+el('btn-save-general').addEventListener('click', async () => {
+  try {
+    await apiFetch('/api/settings', {
+      method: 'POST',
+      body: JSON.stringify({
+        botName: el('input-bot-name').value.trim() || 'WA Media Bot',
+        prefix: el('input-prefix').value.trim() || '.'
+      })
+    });
+    showToast('Pengaturan disimpan');
+  } catch (err) {
+    showToast(`Gagal: ${err.message}`);
+  }
+});
+
+// Feature toggles
+document.querySelectorAll('.toggle[data-feature]').forEach((input) => {
+  input.addEventListener('change', async () => {
+    const feature = input.dataset.feature;
+    try {
+      await apiFetch('/api/settings', {
+        method: 'POST',
+        body: JSON.stringify({ features: { [feature]: input.checked } })
+      });
+      showToast(`Fitur ${feature} ${input.checked ? 'diaktifkan' : 'dinonaktifkan'}`);
+    } catch (err) {
+      input.checked = !input.checked;
+      showToast(`Gagal: ${err.message}`);
+    }
+  });
+});
+
+// Auto-login if token exists
+if (token) {
+  apiFetch('/api/status')
+    .then((state) => showDashboard(state))
+    .catch(() => {
+      localStorage.removeItem(TOKEN_KEY);
+      token = '';
+    });
+}

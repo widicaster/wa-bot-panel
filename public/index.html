@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WA Bot Panel</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Auth Overlay -->
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="brand-badge">WA</div>
+      <h1>WA Bot Panel</h1>
+      <p class="muted">Masukkan password panel untuk mengelola bot WhatsApp Anda.</p>
+      <form id="login-form">
+        <input
+          type="password"
+          id="panel-password"
+          placeholder="Password Panel"
+          autocomplete="current-password"
+          required
+        />
+        <button type="submit" class="btn btn-primary btn-block">Masuk</button>
+      </form>
+      <p id="login-error" class="error-text hidden"></p>
+    </div>
+  </div>
+
+  <!-- Main Dashboard -->
+  <div id="app" class="container hidden">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-badge small">WA</div>
+        <div>
+          <h1 id="header-bot-name">WA Media Bot</h1>
+          <span id="header-user" class="muted small-text">Belum terhubung</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="status-pill" class="pill pill-offline">Terputus</span>
+        <button id="btn-panel-logout" class="btn btn-ghost btn-sm" title="Kunci Panel">Kunci</button>
+      </div>
+    </header>
+
+    <!-- Stats Row -->
+    <section class="stats-grid">
+      <div class="card stat-card">
+        <span class="stat-label">Status</span>
+        <strong id="stat-status" class="stat-value">Terputus</strong>
+      </div>
+      <div class="card stat-card">
+        <span class="stat-label">Uptime</span>
+        <strong id="stat-uptime" class="stat-value">0m</strong>
+      </div>
+      <div class="card stat-card">
+        <span class="stat-label">Perintah</span>
+        <strong id="stat-commands" class="stat-value">0</strong>
+      </div>
+    </section>
+
+    <main class="main-grid">
+      <!-- Connection / Login Card -->
+      <section class="card">
+        <div class="card-header">
+          <h2>Koneksi WhatsApp</h2>
+          <div class="btn-group">
+            <button id="btn-restart" class="btn btn-outline btn-sm">Restart</button>
+            <button id="btn-wa-logout" class="btn btn-danger btn-sm">Logout WA</button>
+          </div>
+        </div>
+
+        <div id="connected-view" class="connected-box hidden">
+          <div class="check-circle">✓</div>
+          <h3>Bot Terhubung</h3>
+          <p id="connected-jid" class="muted"></p>
+        </div>
+
+        <div id="login-methods">
+          <div class="tabs">
+            <button class="tab active" data-tab="qr">QR Code</button>
+            <button class="tab" data-tab="pairing">Pairing Code</button>
+          </div>
+
+          <div id="tab-qr" class="tab-panel active">
+            <div class="qr-box">
+              <img id="qr-image" class="hidden" alt="QR Code WhatsApp" />
+              <div id="qr-placeholder" class="qr-placeholder">
+                <span>Menunggu QR Code...</span>
+              </div>
+            </div>
+            <p class="hint">Buka WhatsApp → Perangkat tertaut → Tautkan perangkat → Pindai QR.</p>
+          </div>
+
+          <div id="tab-pairing" class="tab-panel">
+            <form id="pairing-form" class="pairing-form">
+              <label for="phone-input">Nomor WhatsApp (kode negara, tanpa +)</label>
+              <input
+                type="tel"
+                id="phone-input"
+                placeholder="Contoh: 6281234567890"
+                required
+              />
+              <button type="submit" class="btn btn-primary btn-block">Dapatkan Pairing Code</button>
+            </form>
+            <div id="pairing-result" class="pairing-result hidden">
+              <span class="muted small-text">Kode Pairing Anda</span>
+              <div id="pairing-code-text" class="pairing-code">---- ----</div>
+              <p class="hint">Buka WhatsApp → Perangkat tertaut → Tautkan dengan nomor telepon saja.</p>
+            </div>
+            <p id="pairing-error" class="error-text hidden"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Feature Toggles & Settings Card -->
+      <section class="card">
+        <div class="card-header">
+          <h2>Fitur Bot &amp; Pengaturan</h2>
+        </div>
+
+        <div class="settings-row">
+          <div class="field">
+            <label for="input-bot-name">Nama Bot</label>
+            <input type="text" id="input-bot-name" placeholder="WA Media Bot" />
+          </div>
+          <div class="field prefix-field">
+            <label for="input-prefix">Prefix</label>
+            <input type="text" id="input-prefix" maxlength="3" placeholder="." />
+          </div>
+          <button id="btn-save-general" class="btn btn-outline btn-sm align-end">Simpan</button>
+        </div>
+
+        <div class="feature-list">
+          <label class="toggle-item">
+            <div>
+              <strong>TikTok Downloader</strong>
+              <span class="muted small-text">Perintah: <code>.tt &lt;url&gt;</code></span>
+            </div>
+            <input type="checkbox" class="toggle" data-feature="tiktok" />
+          </label>
+          <label class="toggle-item">
+            <div>
+              <strong>Instagram Downloader</strong>
+              <span class="muted small-text">Perintah: <code>.ig &lt;url&gt;</code></span>
+            </div>
+            <input type="checkbox" class="toggle" data-feature="instagram" />
+          </label>
+          <label class="toggle-item">
+            <div>
+              <strong>YouTube MP3 / MP4</strong>
+              <span class="muted small-text">Perintah: <code>.ytmp3</code> / <code>.ytmp4</code></span>
+            </div>
+            <input type="checkbox" class="toggle" data-feature="youtube" />
+          </label>
+          <label class="toggle-item">
+            <div>
+              <strong>Facebook Downloader</strong>
+              <span class="muted small-text">Perintah: <code>.fb &lt;url&gt;</code></span>
+            </div>
+            <input type="checkbox" class="toggle" data-feature="facebook" />
+          </label>
+          <label class="toggle-item">
+            <div>
+              <strong>X / Twitter Downloader</strong>
+              <span class="muted small-text">Perintah: <code>.tw &lt;url&gt;</code></span>
+            </div>
+            <input type="checkbox" class="toggle" data-feature="twitter" />
+          </label>
+          <label class="toggle-item">
+            <div>
+              <strong>Sticker Maker</strong>
+              <span class="muted small-text">Perintah: <code>.s</code> / <code>.sticker</code></span>
+            </div>
+            <input type="checkbox" class="toggle" data-feature="sticker" />
+          </label>
+        </div>
+      </section>
+    </main>
+
+    <!-- Live Logs Card -->
+    <section class="card logs-card">
+      <div class="card-header">
+        <h2>Log Aktivitas Real-Time</h2>
+        <span class="muted small-text">Otomatis diperbarui</span>
+      </div>
+      <div id="logs-list" class="logs-list">
+        <div class="muted small-text">Belum ada aktivitas.</div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
