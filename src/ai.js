@@ -84,6 +84,47 @@ async function callOpenAICompatible({ endpoint, key, model, sys, prompt }) {
   return text.trim();
 }
 
+async function fetchGeminiActiveModel(key) {
+  const res = await axios.get(
+    `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`,
+    { timeout: 15000 }
+  );
+  const models = (res.data?.models || []).filter((m) =>
+    Array.isArray(m.supportedGenerationMethods) &&
+    m.supportedGenerationMethods.includes('generateContent') &&
+    m.name &&
+    !/embedding|imagen|veo|tts|audio|live|aqa|robotics/i.test(m.name)
+  );
+  const names = models.map((m) => m.name.replace(/^models\//, ''));
+  const preferred = [
+    'gemini-2.5-flash',
+    'gemini-2.5-pro',
+    'gemini-2.0-flash',
+    'gemini-2.0-flash-lite',
+    'gemini-1.5-flash',
+    'gemini-flash-latest'
+  ];
+  for (const p of preferred) {
+    if (names.includes(p)) return p;
+  }
+  return names.find((n) => /gemini.*flash/i.test(n)) || names[0] || null;
+}
+
+async function callGeminiModel({ key, model, sys, prompt }) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+  const res = await axios.post(
+    url,
+    {
+      systemInstruction: { parts: [{ text: sys }] },
+      contents: [{ role: 'user', parts: [{ text: prompt }] }]
+    },
+    { timeout: 30000 }
+  );
+  const text = res.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) throw new Error('Respon Gemini kosong.');
+  return text.trim();
+}
+
 async function askAI({ apiKey, provider, model, systemPrompt, prompt }) {
   const key = String(apiKey || '').trim();
   if (!key) {
@@ -94,26 +135,20 @@ async function askAI({ apiKey, provider, model, systemPrompt, prompt }) {
 
   try {
     if (activeProvider === 'gemini') {
-      const candidates = model ? [model] : ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+      const candidates = model ? [model] : ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
       let lastErr;
       for (const m of candidates) {
         try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(key)}`;
-          const res = await axios.post(
-            url,
-            {
-              systemInstruction: { parts: [{ text: sys }] },
-              contents: [{ role: 'user', parts: [{ text: prompt }] }]
-            },
-            { timeout: 30000 }
-          );
-          const text = res.data?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (!text) throw new Error('Respon Gemini kosong.');
-          return text.trim();
+          return await callGeminiModel({ key, model: m, sys, prompt });
         } catch (err) {
           lastErr = err;
           if (err.response?.status !== 404) throw err;
         }
+      }
+      // Fallback: dynamically query Gemini /v1beta/models to pick an active model
+      const dynamicModel = await fetchGeminiActiveModel(key);
+      if (dynamicModel && !candidates.includes(dynamicModel)) {
+        return await callGeminiModel({ key, model: dynamicModel, sys, prompt });
       }
       throw lastErr;
     }
