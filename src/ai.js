@@ -7,7 +7,7 @@ function detectProvider(apiKey) {
   if (key.startsWith('sk-ant-')) return 'anthropic';
   if (key.startsWith('gsk_')) return 'groq';
   if (key.startsWith('sk-')) return 'openai';
-  return 'openai'; // default OpenAI-compatible
+  return 'openai';
 }
 
 function getProviderLabel(provider) {
@@ -27,65 +27,45 @@ function maskApiKey(apiKey) {
   return `${key.slice(0, 6)}••••${key.slice(-4)}`;
 }
 
-async function askAI({ apiKey, provider, model, systemPrompt, prompt }) {
-  const key = String(apiKey || '').trim();
-  if (!key) {
-    throw new Error('API Key AI belum diatur di web panel.');
+function formatAxiosError(err) {
+  const data = err.response?.data;
+  const msg =
+    data?.error?.message ||
+    data?.message ||
+    err.message ||
+    'Unknown AI error';
+  const status = err.response?.status ? `[${err.response.status}] ` : '';
+  return `${status}${msg}`;
+}
+
+async function fetchGroqActiveModel(key) {
+  const res = await axios.get('https://api.groq.com/openai/v1/models', {
+    timeout: 15000,
+    headers: { Authorization: `Bearer ${key}` }
+  });
+  const list = (res.data?.data || [])
+    .map((m) => m.id)
+    .filter((id) => id && !/whisper|guard|tts|audio|vision/i.test(id));
+  const preferred = [
+    'llama-3.3-70b-versatile',
+    'llama-3.1-8b-instant',
+    'openai/gpt-oss-120b',
+    'openai/gpt-oss-20b',
+    'meta-llama/llama-4-scout-17b-16e-instruct',
+    'qwen/qwen3-32b',
+    'mixtral-8x7b-32768'
+  ];
+  for (const p of preferred) {
+    if (list.includes(p)) return p;
   }
-  const activeProvider = provider || detectProvider(key);
-  const sys = systemPrompt || 'Kamu adalah asisten AI yang ramah, singkat, jelas, dan membantu di WhatsApp. Jawab dalam bahasa Indonesia.';
+  return list[0] || null;
+}
 
-  if (activeProvider === 'gemini') {
-    const m = model || 'gemini-2.0-flash';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(key)}`;
-    const res = await axios.post(
-      url,
-      {
-        systemInstruction: { parts: [{ text: sys }] },
-        contents: [{ role: 'user', parts: [{ text: prompt }] }]
-      },
-      { timeout: 30000 }
-    );
-    const text = res.data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) throw new Error('Respon Gemini kosong.');
-    return text.trim();
-  }
-
-  if (activeProvider === 'anthropic') {
-    const m = model || 'claude-3-5-haiku-latest';
-    const res = await axios.post(
-      'https://api.anthropic.com/v1/messages',
-      {
-        model: m,
-        max_tokens: 1024,
-        system: sys,
-        messages: [{ role: 'user', content: prompt }]
-      },
-      {
-        timeout: 30000,
-        headers: {
-          'x-api-key': key,
-          'anthropic-version': '2023-06-01',
-          'content-type': 'application/json'
-        }
-      }
-    );
-    const text = res.data?.content?.[0]?.text;
-    if (!text) throw new Error('Respon Anthropic kosong.');
-    return text.trim();
-  }
-
-  // OpenAI or Groq (OpenAI-compatible)
-  const isGroq = activeProvider === 'groq';
-  const endpoint = isGroq
-    ? 'https://api.groq.com/openai/v1/chat/completions'
-    : 'https://api.openai.com/v1/chat/completions';
-  const m = model || (isGroq ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini');
-
+async function callOpenAICompatible({ endpoint, key, model, sys, prompt }) {
   const res = await axios.post(
     endpoint,
     {
-      model: m,
+      model,
       messages: [
         { role: 'system', content: sys },
         { role: 'user', content: prompt }
@@ -102,6 +82,95 @@ async function askAI({ apiKey, provider, model, systemPrompt, prompt }) {
   const text = res.data?.choices?.[0]?.message?.content;
   if (!text) throw new Error('Respon AI kosong.');
   return text.trim();
+}
+
+async function askAI({ apiKey, provider, model, systemPrompt, prompt }) {
+  const key = String(apiKey || '').trim();
+  if (!key) {
+    throw new Error('API Key AI belum diatur di web panel.');
+  }
+  const activeProvider = provider || detectProvider(key);
+  const sys = systemPrompt || 'Kamu adalah asisten AI yang ramah, singkat, jelas, dan membantu di WhatsApp. Jawab dalam bahasa Indonesia.';
+
+  try {
+    if (activeProvider === 'gemini') {
+      const candidates = model ? [model] : ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+      let lastErr;
+      for (const m of candidates) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(key)}`;
+          const res = await axios.post(
+            url,
+            {
+              systemInstruction: { parts: [{ text: sys }] },
+              contents: [{ role: 'user', parts: [{ text: prompt }] }]
+            },
+            { timeout: 30000 }
+          );
+          const text = res.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) throw new Error('Respon Gemini kosong.');
+          return text.trim();
+        } catch (err) {
+          lastErr = err;
+          if (err.response?.status !== 404) throw err;
+        }
+      }
+      throw lastErr;
+    }
+
+    if (activeProvider === 'anthropic') {
+      const m = model || 'claude-3-5-haiku-latest';
+      const res = await axios.post(
+        'https://api.anthropic.com/v1/messages',
+        {
+          model: m,
+          max_tokens: 1024,
+          system: sys,
+          messages: [{ role: 'user', content: prompt }]
+        },
+        {
+          timeout: 30000,
+          headers: {
+            'x-api-key': key,
+            'anthropic-version': '2023-06-01',
+            'content-type': 'application/json'
+          }
+        }
+      );
+      const text = res.data?.content?.[0]?.text;
+      if (!text) throw new Error('Respon Anthropic kosong.');
+      return text.trim();
+    }
+
+    if (activeProvider === 'groq') {
+      const endpoint = 'https://api.groq.com/openai/v1/chat/completions';
+      const tryModels = model
+        ? [model]
+        : ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-120b'];
+      let lastErr;
+      for (const m of tryModels) {
+        try {
+          return await callOpenAICompatible({ endpoint, key, model: m, sys, prompt });
+        } catch (err) {
+          lastErr = err;
+          if (err.response?.status !== 404 && err.response?.status !== 400) throw err;
+        }
+      }
+      // Fallback: dynamically query Groq /models to pick an active chat model
+      const dynamicModel = await fetchGroqActiveModel(key);
+      if (dynamicModel && !tryModels.includes(dynamicModel)) {
+        return await callOpenAICompatible({ endpoint, key, model: dynamicModel, sys, prompt });
+      }
+      throw lastErr;
+    }
+
+    // OpenAI
+    const endpoint = 'https://api.openai.com/v1/chat/completions';
+    const m = model || 'gpt-4o-mini';
+    return await callOpenAICompatible({ endpoint, key, model: m, sys, prompt });
+  } catch (err) {
+    throw new Error(formatAxiosError(err));
+  }
 }
 
 module.exports = {
