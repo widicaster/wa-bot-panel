@@ -209,11 +209,41 @@ async function stickerToImage(buffer) {
   }
 }
 
+/**
+ * Convert an audio buffer (MP3/OGG/M4A/voice note) into an animated waveform WebP sticker (512x512, max 7s).
+ */
+async function audioToSticker(buffer) {
+  const inPath = makeTempPath('ogg');
+  const outPath = makeTempPath('webp');
+  fs.writeFileSync(inPath, buffer);
+  try {
+    await runFfmpeg([
+      '-y',
+      '-i', inPath,
+      '-t', '7',
+      '-filter_complex',
+      '[0:a]showwaves=s=512x512:mode=line:rate=12:colors=0x16a34a[v]',
+      '-map', '[v]',
+      '-vcodec', 'libwebp',
+      '-loop', '0',
+      '-an',
+      '-vsync', '0',
+      '-q:v', '60',
+      outPath
+    ]);
+    return fs.readFileSync(outPath);
+  } finally {
+    safeUnlink(inPath);
+    safeUnlink(outPath);
+  }
+}
+
 module.exports = {
   downloadVideo,
   downloadAudio,
   downloadTikTokFallback,
   downloadTikTokAudioFallback,
   bufferToSticker,
-  stickerToImage
+  stickerToImage,
+  audioToSticker
 };

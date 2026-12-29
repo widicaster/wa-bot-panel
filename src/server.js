@@ -92,6 +92,17 @@ app.post('/api/ai/clear', authMiddleware, (_req, res) => {
   res.json({ ok: true, settings: updated });
 });
 
+app.post('/api/gemini/save', authMiddleware, (req, res) => {
+  const { apiKey, systemPrompt } = req.body || {};
+  const updated = bot.saveGeminiConfig({ apiKey, systemPrompt });
+  res.json({ ok: true, settings: updated });
+});
+
+app.post('/api/gemini/clear', authMiddleware, (_req, res) => {
+  const updated = bot.clearGeminiConfig();
+  res.json({ ok: true, settings: updated });
+});
+
 io.use((socket, next) => {
   const token = socket.handshake.auth?.token;
   if (!isValidToken(token)) {

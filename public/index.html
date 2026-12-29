@@ -191,31 +191,38 @@
           <label class="toggle-item">
             <div>
               <strong>Sticker &amp; ToImage</strong>
-              <span class="muted small-text"><code>.s</code>, <code>.sticker</code>, <code>.toimg</code></span>
+              <span class="muted small-text"><code>.s</code>, <code>.sticker</code>, <code>.stikeraudio</code>, <code>.toimg</code></span>
             </div>
             <input type="checkbox" class="toggle" data-feature="sticker" />
           </label>
           <label class="toggle-item">
             <div>
-              <strong>AI Assistant</strong>
+              <strong>AI Assistant (Groq)</strong>
               <span class="muted small-text"><code>.ai</code> / <code>.ask</code></span>
             </div>
             <input type="checkbox" class="toggle" data-feature="ai" />
+          </label>
+          <label class="toggle-item">
+            <div>
+              <strong>AI Gemini</strong>
+              <span class="muted small-text"><code>.gemini</code></span>
+            </div>
+            <input type="checkbox" class="toggle" data-feature="gemini" />
           </label>
         </div>
       </div>
 
       <div class="card mt-12">
         <div class="card-header">
-          <h2>Pengaturan AI (Paste API Key)</h2>
+          <h2>Pengaturan AI Groq (Paste API Key)</h2>
           <span id="ai-status-pill" class="pill pill-offline">Belum diatur</span>
         </div>
         <form id="ai-form" class="pairing-form">
-          <label for="input-ai-key">API Key / Token (Gemini, OpenAI, Groq, atau Anthropic)</label>
+          <label for="input-ai-key">API Key / Token (Groq, OpenAI, atau Anthropic)</label>
           <input
             type="password"
             id="input-ai-key"
-            placeholder="Paste API key di sini (AIza... / sk-... / gsk_...)"
+            placeholder="Paste API key di sini (gsk_... / sk-...)"
             autocomplete="off"
           />
           <span id="ai-masked-info" class="muted small-text hidden"></span>
@@ -228,6 +235,33 @@
           <div class="btn-group">
             <button type="submit" class="btn btn-primary" style="flex:1">Simpan &amp; Hubungkan AI</button>
             <button type="button" id="btn-ai-clear" class="btn btn-danger btn-sm">Hapus Key</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card mt-12">
+        <div class="card-header">
+          <h2>Pengaturan AI Gemini (Paste API Key)</h2>
+          <span id="gemini-status-pill" class="pill pill-offline">Belum diatur</span>
+        </div>
+        <form id="gemini-form" class="pairing-form">
+          <label for="input-gemini-key">API Key Google Gemini</label>
+          <input
+            type="password"
+            id="input-gemini-key"
+            placeholder="Paste API key Gemini di sini (AIza...)"
+            autocomplete="off"
+          />
+          <span id="gemini-masked-info" class="muted small-text hidden"></span>
+          <label for="input-gemini-prompt">Instruksi / Gaya Bahasa Gemini (Opsional)</label>
+          <input
+            type="text"
+            id="input-gemini-prompt"
+            placeholder="Contoh: Jawab ramah dan jelas dalam bahasa Indonesia"
+          />
+          <div class="btn-group">
+            <button type="submit" class="btn btn-primary" style="flex:1">Simpan &amp; Hubungkan Gemini</button>
+            <button type="button" id="btn-gemini-clear" class="btn btn-danger btn-sm">Hapus Key</button>
           </div>
         </form>
       </div>

@@ -16,7 +16,8 @@ const {
   downloadTikTokFallback,
   downloadTikTokAudioFallback,
   bufferToSticker,
-  stickerToImage
+  stickerToImage,
+  audioToSticker
 } = require('./downloader');
 
 const {
@@ -42,26 +43,33 @@ const DEFAULT_SETTINGS = {
     twitter: true,
     pinterest: true,
     sticker: true,
-    ai: true
+    ai: true,
+    gemini: true
   },
   ai: {
     apiKey: '',
     provider: '',
     systemPrompt: ''
+  },
+  gemini: {
+    apiKey: '',
+    systemPrompt: ''
   }
 };
 
-function buildMenuText(botName, prefix, features, aiConnected) {
+function buildMenuText(botName, prefix, features, aiConnected, geminiConnected) {
   const flag = (on) => (on ? '✅' : '⛔');
   const aiStatus = features.ai && aiConnected ? '✅' : '⛔';
+  const geminiStatus = features.gemini && geminiConnected ? '✅' : '⛔';
   return [
     `╭─「 *${botName}* 」`,
     `│ Prefix: \`${prefix}\``,
     `╰──────────────────`,
     '',
     `╭─「 *🤖 AI ASSISTANT* 」`,
-    `│ ${aiStatus} \`${prefix}ai <pertanyaan>\` — Tanya AI`,
-    `│ ${aiStatus} \`${prefix}ask <pertanyaan>\` — Tanya AI`,
+    `│ ${aiStatus} \`${prefix}ai <pertanyaan>\` — Tanya AI (Groq)`,
+    `│ ${aiStatus} \`${prefix}ask <pertanyaan>\` — Alias tanya AI`,
+    `│ ${geminiStatus} \`${prefix}gemini <pertanyaan>\` — Tanya AI Gemini`,
     `╰──────────────────`,
     '',
     `╭─「 *📥 DOWNLOADER SOSMED* 」`,
@@ -78,6 +86,7 @@ function buildMenuText(botName, prefix, features, aiConnected) {
     '',
     `╭─「 *🎨 KREATOR & MEDIA* 」`,
     `│ ${flag(features.sticker)} \`${prefix}s\` / \`${prefix}sticker\` — Gambar/video jadi stiker`,
+    `│ ${flag(features.sticker)} \`${prefix}stikeraudio\` — Audio/VN jadi stiker gelombang`,
     `│ ${flag(features.sticker)} \`${prefix}toimg\` — Stiker jadi gambar PNG`,
     `╰──────────────────`,
     '',
@@ -119,7 +128,8 @@ class WhatsAppBotManager {
           ...DEFAULT_SETTINGS,
           ...raw,
           features,
-          ai: { ...DEFAULT_SETTINGS.ai, ...(raw.ai || {}) }
+          ai: { ...DEFAULT_SETTINGS.ai, ...(raw.ai || {}) },
+          gemini: { ...DEFAULT_SETTINGS.gemini, ...(raw.gemini || {}) }
         };
       }
     } catch (_) {}
@@ -178,9 +188,34 @@ class WhatsAppBotManager {
     return this.getPublicSettings();
   }
 
+  saveGeminiConfig({ apiKey, systemPrompt }) {
+    const nextGemini = { ...this.settings.gemini };
+    if (typeof apiKey === 'string' && apiKey.trim()) {
+      nextGemini.apiKey = apiKey.trim();
+      this.settings.features.gemini = true;
+      this.addLog('success', 'AI Gemini terhubung.');
+    }
+    if (typeof systemPrompt === 'string') {
+      nextGemini.systemPrompt = systemPrompt.trim();
+    }
+    this.settings.gemini = nextGemini;
+    this.persistSettings();
+    this.emitState();
+    return this.getPublicSettings();
+  }
+
+  clearGeminiConfig() {
+    this.settings.gemini = { apiKey: '', systemPrompt: '' };
+    this.addLog('warn', 'API Key AI Gemini dihapus.');
+    this.persistSettings();
+    this.emitState();
+    return this.getPublicSettings();
+  }
+
   getPublicSettings() {
     const aiKey = this.settings.ai?.apiKey || '';
     const provider = this.settings.ai?.provider || detectProvider(aiKey) || '';
+    const geminiKey = this.settings.gemini?.apiKey || '';
     return {
       prefix: this.settings.prefix,
       botName: this.settings.botName,
@@ -191,6 +226,11 @@ class WhatsAppBotManager {
         provider,
         providerLabel: getProviderLabel(provider),
         systemPrompt: this.settings.ai?.systemPrompt || ''
+      },
+      gemini: {
+        hasKey: Boolean(geminiKey),
+        maskedKey: maskApiKey(geminiKey),
+        systemPrompt: this.settings.gemini?.systemPrompt || ''
       }
     };
   }
@@ -401,6 +441,7 @@ class WhatsAppBotManager {
     const arg = parts.join(' ').trim();
     const features = this.settings.features;
     const aiConnected = Boolean(this.settings.ai?.apiKey);
+    const geminiConnected = Boolean(this.settings.gemini?.apiKey);
 
     const reply = (content) => this.sock.sendMessage(jid, content, { quoted: msg });
 
@@ -408,12 +449,12 @@ class WhatsAppBotManager {
     if (cmd === 'menu' || cmd === 'help' || cmd === 'allmenu') {
       this.commandsHandled++;
       this.addLog('info', `Perintah ${prefix}${cmd} dari ${jid}`);
-      await reply({ text: buildMenuText(this.settings.botName, prefix, features, aiConnected) });
+      await reply({ text: buildMenuText(this.settings.botName, prefix, features, aiConnected, geminiConnected) });
       this.emitState();
       return;
     }
 
-    // AI ASSISTANT
+    // AI ASSISTANT (Groq / utama)
     if (cmd === 'ai' || cmd === 'ask') {
       if (!features.ai) return reply({ text: 'Fitur AI sedang dinonaktifkan dari panel.' });
       if (!aiConnected) return reply({ text: 'AI belum terhubung. Silakan paste API Key di web panel tab *Fitur*.' });
@@ -433,6 +474,31 @@ class WhatsAppBotManager {
       } catch (err) {
         this.addLog('error', `AI gagal: ${err.message}`);
         await reply({ text: `❌ Gagal mendapat jawaban AI.\nPeriksa kembali API Key di web panel.` });
+      }
+      this.emitState();
+      return;
+    }
+
+    // AI GEMINI
+    if (cmd === 'gemini') {
+      if (!features.gemini) return reply({ text: 'Fitur AI Gemini sedang dinonaktifkan dari panel.' });
+      if (!geminiConnected) return reply({ text: 'AI Gemini belum terhubung. Silakan paste API Key Gemini di web panel tab *Fitur*.' });
+      if (!arg) return reply({ text: `Tanyakan sesuatu ke Gemini.\nContoh: \`${prefix}gemini buatkan ide konten TikTok\`` });
+
+      this.commandsHandled++;
+      this.addLog('info', `AI Gemini untuk ${jid}`);
+      await reply({ text: '⏳ Gemini sedang berpikir...' });
+      try {
+        const answer = await askAI({
+          apiKey: this.settings.gemini.apiKey,
+          provider: 'gemini',
+          systemPrompt: this.settings.gemini.systemPrompt,
+          prompt: arg
+        });
+        await reply({ text: answer });
+      } catch (err) {
+        this.addLog('error', `AI Gemini gagal: ${err.message}`);
+        await reply({ text: `❌ Gagal mendapat jawaban Gemini.\nPeriksa kembali API Key Gemini di web panel.` });
       }
       this.emitState();
       return;
@@ -514,6 +580,34 @@ class WhatsAppBotManager {
       } catch (err) {
         this.addLog('error', `toimg gagal: ${err.message}`);
         await reply({ text: `Gagal mengubah stiker: ${err.message}` });
+      }
+      this.emitState();
+      return;
+    }
+
+    // AUDIO TO ANIMATED WAVEFORM STICKER
+    if (cmd === 'stikeraudio' || cmd === 'saudio' || cmd === 'audtostiker') {
+      if (!features.sticker) return reply({ text: 'Fitur stiker sedang dinonaktifkan dari panel.' });
+      const quoted = msg.message.extendedTextMessage?.contextInfo?.quotedMessage;
+      const targetMsg = msg.message.audioMessage
+        ? msg
+        : quoted?.audioMessage
+          ? { key: msg.key, message: quoted }
+          : null;
+
+      if (!targetMsg) {
+        return reply({ text: `Reply pesan audio atau voice note dengan perintah \`${prefix}stikeraudio\`.` });
+      }
+      this.commandsHandled++;
+      this.addLog('info', `Membuat stiker audio untuk ${jid}`);
+      await reply({ text: '⏳ Sedang membuat stiker gelombang audio...' });
+      try {
+        const buffer = await downloadMediaMessage(targetMsg, 'buffer', {});
+        const webp = await audioToSticker(buffer);
+        await reply({ sticker: webp });
+      } catch (err) {
+        this.addLog('error', `stikeraudio gagal: ${err.message}`);
+        await reply({ text: `Gagal membuat stiker audio: ${err.message}` });
       }
       this.emitState();
       return;

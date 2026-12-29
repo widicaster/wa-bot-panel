@@ -10,8 +10,9 @@ const MENU_CATEGORIES = [
   {
     title: 'AI Assistant',
     items: [
-      { cmd: 'ai <pertanyaan>', desc: 'Tanya jawab dengan AI' },
-      { cmd: 'ask <pertanyaan>', desc: 'Alias tanya AI' }
+      { cmd: 'ai <pertanyaan>', desc: 'Tanya AI (Groq)' },
+      { cmd: 'ask <pertanyaan>', desc: 'Alias tanya AI' },
+      { cmd: 'gemini <pertanyaan>', desc: 'Tanya AI Gemini' }
     ]
   },
   {
@@ -32,6 +33,7 @@ const MENU_CATEGORIES = [
     title: 'Kreator & Media',
     items: [
       { cmd: 's', desc: 'Buat stiker WA' },
+      { cmd: 'stikeraudio', desc: 'Audio jadi stiker gelombang' },
       { cmd: 'toimg', desc: 'Stiker ke gambar PNG' }
     ]
   },
@@ -408,6 +410,35 @@ el('btn-ai-clear').addEventListener('click', async () => {
     await apiFetch('/api/ai/clear', { method: 'POST' });
     el('input-ai-key').value = '';
     showToast('API Key AI dihapus');
+  } catch (err) {
+    showToast(`Gagal: ${err.message}`);
+  }
+});
+
+// Save Gemini API Key & connect
+el('gemini-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const apiKey = el('input-gemini-key').value.trim();
+  const systemPrompt = el('input-gemini-prompt').value.trim();
+  try {
+    await apiFetch('/api/gemini/save', {
+      method: 'POST',
+      body: JSON.stringify({ apiKey, systemPrompt })
+    });
+    el('input-gemini-key').value = '';
+    showToast(apiKey ? 'AI Gemini terhubung' : 'Instruksi Gemini disimpan');
+  } catch (err) {
+    showToast(`Gagal: ${err.message}`);
+  }
+});
+
+// Clear Gemini API Key
+el('btn-gemini-clear').addEventListener('click', async () => {
+  if (!confirm('Hapus API Key AI Gemini yang tersimpan?')) return;
+  try {
+    await apiFetch('/api/gemini/clear', { method: 'POST' });
+    el('input-gemini-key').value = '';
+    showToast('API Key Gemini dihapus');
   } catch (err) {
     showToast(`Gagal: ${err.message}`);
   }
