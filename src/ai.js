@@ -62,13 +62,19 @@ async function fetchGroqActiveModel(key) {
   return list[0] || null;
 }
 
-async function callOpenAICompatible({ endpoint, key, model, sys, prompt }) {
+async function callOpenAICompatible({ endpoint, key, model, sys, prompt, history = [] }) {
+  const safeHistory = Array.isArray(history)
+    ? history
+        .filter((h) => h && (h.role === 'user' || h.role === 'assistant') && typeof h.content === 'string')
+        .map((h) => ({ role: h.role, content: h.content }))
+    : [];
   const res = await axios.post(
     endpoint,
     {
       model,
       messages: [
         { role: 'system', content: sys },
+        ...safeHistory,
         { role: 'user', content: prompt }
       ]
     },
@@ -111,13 +117,21 @@ async function fetchGeminiActiveModel(key) {
   return names.find((n) => /gemini.*flash/i.test(n)) || names[0] || null;
 }
 
-async function callGeminiModel({ key, model, sys, prompt }) {
+async function callGeminiModel({ key, model, sys, prompt, history = [] }) {
+  const safeHistory = Array.isArray(history)
+    ? history
+        .filter((h) => h && (h.role === 'user' || h.role === 'assistant') && typeof h.content === 'string')
+        .map((h) => ({
+          role: h.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: h.content }]
+        }))
+    : [];
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
   const res = await axios.post(
     url,
     {
       systemInstruction: { parts: [{ text: sys }] },
-      contents: [{ role: 'user', parts: [{ text: prompt }] }]
+      contents: [...safeHistory, { role: 'user', parts: [{ text: prompt }] }]
     },
     { timeout: 30000 }
   );
@@ -126,7 +140,7 @@ async function callGeminiModel({ key, model, sys, prompt }) {
   return text.trim();
 }
 
-async function askAI({ apiKey, provider, model, systemPrompt, prompt }) {
+async function askAI({ apiKey, provider, model, systemPrompt, prompt, history = [] }) {
   const key = String(apiKey || '').trim();
   if (!key) {
     throw new Error('API Key AI belum diatur di web panel.');
@@ -140,7 +154,7 @@ async function askAI({ apiKey, provider, model, systemPrompt, prompt }) {
       let lastErr;
       for (const m of candidates) {
         try {
-          return await callGeminiModel({ key, model: m, sys, prompt });
+          return await callGeminiModel({ key, model: m, sys, prompt, history });
         } catch (err) {
           lastErr = err;
           if (err.response?.status !== 404) throw err;
@@ -149,12 +163,17 @@ async function askAI({ apiKey, provider, model, systemPrompt, prompt }) {
       // Fallback: dynamically query Gemini /v1beta/models to pick an active model
       const dynamicModel = await fetchGeminiActiveModel(key);
       if (dynamicModel && !candidates.includes(dynamicModel)) {
-        return await callGeminiModel({ key, model: dynamicModel, sys, prompt });
+        return await callGeminiModel({ key, model: dynamicModel, sys, prompt, history });
       }
       throw lastErr;
     }
 
     if (activeProvider === 'anthropic') {
+      const safeHistory = Array.isArray(history)
+        ? history
+            .filter((h) => h && (h.role === 'user' || h.role === 'assistant') && typeof h.content === 'string')
+            .map((h) => ({ role: h.role, content: h.content }))
+        : [];
       const m = model || 'claude-3-5-haiku-latest';
       const res = await axios.post(
         'https://api.anthropic.com/v1/messages',
@@ -162,7 +181,7 @@ async function askAI({ apiKey, provider, model, systemPrompt, prompt }) {
           model: m,
           max_tokens: 1024,
           system: sys,
-          messages: [{ role: 'user', content: prompt }]
+          messages: [...safeHistory, { role: 'user', content: prompt }]
         },
         {
           timeout: 30000,
@@ -186,7 +205,7 @@ async function askAI({ apiKey, provider, model, systemPrompt, prompt }) {
       let lastErr;
       for (const m of tryModels) {
         try {
-          return await callOpenAICompatible({ endpoint, key, model: m, sys, prompt });
+          return await callOpenAICompatible({ endpoint, key, model: m, sys, prompt, history });
         } catch (err) {
           lastErr = err;
           if (err.response?.status !== 404 && err.response?.status !== 400) throw err;
@@ -195,7 +214,7 @@ async function askAI({ apiKey, provider, model, systemPrompt, prompt }) {
       // Fallback: dynamically query Groq /models to pick an active chat model
       const dynamicModel = await fetchGroqActiveModel(key);
       if (dynamicModel && !tryModels.includes(dynamicModel)) {
-        return await callOpenAICompatible({ endpoint, key, model: dynamicModel, sys, prompt });
+        return await callOpenAICompatible({ endpoint, key, model: dynamicModel, sys, prompt, history });
       }
       throw lastErr;
     }
@@ -206,7 +225,7 @@ async function askAI({ apiKey, provider, model, systemPrompt, prompt }) {
       let lastErr;
       for (const m of tryModels) {
         try {
-          return await callOpenAICompatible({ endpoint, key, model: m, sys, prompt });
+          return await callOpenAICompatible({ endpoint, key, model: m, sys, prompt, history });
         } catch (err) {
           lastErr = err;
           if (err.response?.status !== 404 && err.response?.status !== 400) throw err;
@@ -218,7 +237,7 @@ async function askAI({ apiKey, provider, model, systemPrompt, prompt }) {
     // OpenAI
     const endpoint = 'https://api.openai.com/v1/chat/completions';
     const m = model || 'gpt-4o-mini';
-    return await callOpenAICompatible({ endpoint, key, model: m, sys, prompt });
+    return await callOpenAICompatible({ endpoint, key, model: m, sys, prompt, history });
   } catch (err) {
     throw new Error(formatAxiosError(err));
   }

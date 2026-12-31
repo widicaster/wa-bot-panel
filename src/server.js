@@ -114,6 +114,16 @@ app.post('/api/deepseek/clear', authMiddleware, (_req, res) => {
   res.json({ ok: true, settings: updated });
 });
 
+app.post('/api/agent/save', authMiddleware, (req, res) => {
+  const updated = bot.saveAgentConfig(req.body || {});
+  res.json({ ok: true, settings: updated });
+});
+
+app.post('/api/agent/reset-memory', authMiddleware, (_req, res) => {
+  bot.resetMemory();
+  res.json({ ok: true });
+});
+
 io.use((socket, next) => {
   const token = socket.handshake.auth?.token;
   if (!isValidToken(token)) {

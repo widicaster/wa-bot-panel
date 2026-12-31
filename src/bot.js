@@ -59,6 +59,13 @@ const DEFAULT_SETTINGS = {
   deepseek: {
     apiKey: '',
     systemPrompt: ''
+  },
+  agent: {
+    autoReply: false,
+    autoTools: true,
+    provider: 'auto', // auto | ai | gemini | deepseek
+    knowledgeBase: '',
+    maxMemory: 12
   }
 };
 
@@ -78,6 +85,7 @@ function buildMenuText(botName, prefix, features, aiConnected, geminiConnected, 
     `│ ${geminiStatus} \`${prefix}gemini <pertanyaan>\` — Tanya AI Gemini`,
     `│ ${deepseekStatus} \`${prefix}deepseek <pertanyaan>\` — Tanya AI DeepSeek`,
     `│ ${deepseekStatus} \`${prefix}ds <pertanyaan>\` — Alias DeepSeek`,
+    `│ • \`${prefix}reset\` — Hapus memori obrolan AI`,
     `╰──────────────────`,
     '',
     `╭─「 *📥 DOWNLOADER SOSMED* 」`,
@@ -118,6 +126,7 @@ class WhatsAppBotManager {
     this.commandsHandled = 0;
     this.logs = [];
     this.isRestarting = false;
+    this.memory = new Map();
     this.settings = this.loadSettings();
 
     if (!fs.existsSync(AUTH_DIR)) {
@@ -138,7 +147,8 @@ class WhatsAppBotManager {
           features,
           ai: { ...DEFAULT_SETTINGS.ai, ...(raw.ai || {}) },
           gemini: { ...DEFAULT_SETTINGS.gemini, ...(raw.gemini || {}) },
-          deepseek: { ...DEFAULT_SETTINGS.deepseek, ...(raw.deepseek || {}) }
+          deepseek: { ...DEFAULT_SETTINGS.deepseek, ...(raw.deepseek || {}) },
+          agent: { ...DEFAULT_SETTINGS.agent, ...(raw.agent || {}) }
         };
       }
     } catch (_) {}
@@ -245,6 +255,81 @@ class WhatsAppBotManager {
     return this.getPublicSettings();
   }
 
+  saveAgentConfig({ autoReply, autoTools, provider, knowledgeBase, maxMemory }) {
+    const next = { ...this.settings.agent };
+    if (typeof autoReply === 'boolean') next.autoReply = autoReply;
+    if (typeof autoTools === 'boolean') next.autoTools = autoTools;
+    if (typeof provider === 'string' && ['auto', 'ai', 'gemini', 'deepseek'].includes(provider)) {
+      next.provider = provider;
+    }
+    if (typeof knowledgeBase === 'string') next.knowledgeBase = knowledgeBase.trim();
+    if (typeof maxMemory === 'number' && maxMemory >= 2 && maxMemory <= 30) {
+      next.maxMemory = Math.round(maxMemory);
+    }
+    this.settings.agent = next;
+    this.addLog('success', `AI Agent diperbarui (Auto-Reply: ${next.autoReply ? 'ON' : 'OFF'}, Provider: ${next.provider}).`);
+    this.persistSettings();
+    this.emitState();
+    return this.getPublicSettings();
+  }
+
+  resetMemory(jid) {
+    if (jid) {
+      this.memory.delete(jid);
+    } else {
+      this.memory.clear();
+      this.addLog('info', 'Seluruh memori percakapan AI Agent telah direset.');
+    }
+    this.emitState();
+  }
+
+  getMemory(jid) {
+    return this.memory.get(jid) || [];
+  }
+
+  pushMemory(jid, role, content) {
+    const max = Math.max(2, Math.min(30, Number(this.settings.agent?.maxMemory || 12)));
+    const list = this.memory.get(jid) || [];
+    list.push({ role, content: String(content || '').slice(0, 1500) });
+    while (list.length > max) list.shift();
+    this.memory.set(jid, list);
+  }
+
+  resolveAgentProvider() {
+    const pref = this.settings.agent?.provider || 'auto';
+    const candidates = {
+      ai: () =>
+        this.settings.ai?.apiKey
+          ? {
+              key: this.settings.ai.apiKey,
+              provider: this.settings.ai.provider || detectProvider(this.settings.ai.apiKey),
+              prompt: this.settings.ai.systemPrompt || ''
+            }
+          : null,
+      gemini: () =>
+        this.settings.gemini?.apiKey
+          ? {
+              key: this.settings.gemini.apiKey,
+              provider: 'gemini',
+              prompt: this.settings.gemini.systemPrompt || ''
+            }
+          : null,
+      deepseek: () =>
+        this.settings.deepseek?.apiKey
+          ? {
+              key: this.settings.deepseek.apiKey,
+              provider: 'deepseek',
+              prompt: this.settings.deepseek.systemPrompt || ''
+            }
+          : null
+    };
+
+    if (pref !== 'auto' && candidates[pref]) {
+      return candidates[pref]();
+    }
+    return candidates.ai() || candidates.gemini() || candidates.deepseek() || null;
+  }
+
   getPublicSettings() {
     const aiKey = this.settings.ai?.apiKey || '';
     const provider = this.settings.ai?.provider || detectProvider(aiKey) || '';
@@ -270,6 +355,14 @@ class WhatsAppBotManager {
         hasKey: Boolean(deepseekKey),
         maskedKey: maskApiKey(deepseekKey),
         systemPrompt: this.settings.deepseek?.systemPrompt || ''
+      },
+      agent: {
+        autoReply: Boolean(this.settings.agent?.autoReply),
+        autoTools: this.settings.agent?.autoTools !== false,
+        provider: this.settings.agent?.provider || 'auto',
+        knowledgeBase: this.settings.agent?.knowledgeBase || '',
+        maxMemory: Number(this.settings.agent?.maxMemory || 12),
+        activeChats: this.memory.size
       }
     };
   }
@@ -473,15 +566,23 @@ class WhatsAppBotManager {
     const jid = msg.key.remoteJid;
     const text = this.extractText(msg);
     const prefix = this.settings.prefix || '.';
+    const features = this.settings.features;
 
-    if (!text.startsWith(prefix)) return;
+    if (!text.startsWith(prefix)) {
+      const isGroup = jid.endsWith('@g.us');
+      const agent = this.settings.agent || {};
+      if (!isGroup && agent.autoReply) {
+        await this.handleAgentMessage(msg, jid, text, features);
+      }
+      return;
+    }
     const parts = text.slice(prefix.length).trim().split(/\s+/);
     const cmd = (parts.shift() || '').toLowerCase();
     const arg = parts.join(' ').trim();
-    const features = this.settings.features;
     const aiConnected = Boolean(this.settings.ai?.apiKey);
     const geminiConnected = Boolean(this.settings.gemini?.apiKey);
     const deepseekConnected = Boolean(this.settings.deepseek?.apiKey);
+    const kb = this.settings.agent?.knowledgeBase || '';
 
     const reply = (content) => this.sock.sendMessage(jid, content, { quoted: msg });
 
@@ -491,6 +592,13 @@ class WhatsAppBotManager {
       this.addLog('info', `Perintah ${prefix}${cmd} dari ${jid}`);
       await reply({ text: buildMenuText(this.settings.botName, prefix, features, aiConnected, geminiConnected, deepseekConnected) });
       this.emitState();
+      return;
+    }
+
+    // RESET AI MEMORY
+    if (cmd === 'reset' || cmd === 'resetai') {
+      this.resetMemory(jid);
+      await reply({ text: '🧹 Memori percakapan AI Anda sudah direset.' });
       return;
     }
 
@@ -504,12 +612,17 @@ class WhatsAppBotManager {
       this.addLog('info', `AI (${getProviderLabel(this.settings.ai.provider)}) untuk ${jid}`);
       await reply({ text: '⏳ AI sedang berpikir...' });
       try {
+        const sysPrompt = [this.settings.ai.systemPrompt, kb].filter(Boolean).join('\n\n');
+        const history = this.getMemory(jid);
         const answer = await askAI({
           apiKey: this.settings.ai.apiKey,
           provider: this.settings.ai.provider,
-          systemPrompt: this.settings.ai.systemPrompt,
-          prompt: arg
+          systemPrompt: sysPrompt || undefined,
+          prompt: arg,
+          history
         });
+        this.pushMemory(jid, 'user', arg);
+        this.pushMemory(jid, 'assistant', answer);
         await reply({ text: answer });
       } catch (err) {
         this.addLog('error', `AI gagal: ${err.message}`);
@@ -529,12 +642,17 @@ class WhatsAppBotManager {
       this.addLog('info', `AI Gemini untuk ${jid}`);
       await reply({ text: '⏳ Gemini sedang berpikir...' });
       try {
+        const sysPrompt = [this.settings.gemini.systemPrompt, kb].filter(Boolean).join('\n\n');
+        const history = this.getMemory(jid);
         const answer = await askAI({
           apiKey: this.settings.gemini.apiKey,
           provider: 'gemini',
-          systemPrompt: this.settings.gemini.systemPrompt,
-          prompt: arg
+          systemPrompt: sysPrompt || undefined,
+          prompt: arg,
+          history
         });
+        this.pushMemory(jid, 'user', arg);
+        this.pushMemory(jid, 'assistant', answer);
         await reply({ text: answer });
       } catch (err) {
         this.addLog('error', `AI Gemini gagal: ${err.message}`);
@@ -554,12 +672,17 @@ class WhatsAppBotManager {
       this.addLog('info', `AI DeepSeek untuk ${jid}`);
       await reply({ text: '⏳ DeepSeek sedang berpikir...' });
       try {
+        const sysPrompt = [this.settings.deepseek.systemPrompt, kb].filter(Boolean).join('\n\n');
+        const history = this.getMemory(jid);
         const answer = await askAI({
           apiKey: this.settings.deepseek.apiKey,
           provider: 'deepseek',
-          systemPrompt: this.settings.deepseek.systemPrompt,
-          prompt: arg
+          systemPrompt: sysPrompt || undefined,
+          prompt: arg,
+          history
         });
+        this.pushMemory(jid, 'user', arg);
+        this.pushMemory(jid, 'assistant', answer);
         await reply({ text: answer });
       } catch (err) {
         this.addLog('error', `AI DeepSeek gagal: ${err.message}`);
@@ -779,6 +902,101 @@ class WhatsAppBotManager {
       }
       this.emitState();
     }
+  }
+
+  async handleAgentMessage(msg, jid, text, features) {
+    const reply = (content) => this.sock.sendMessage(jid, content, { quoted: msg });
+    const agent = this.settings.agent || {};
+    const autoTools = agent.autoTools !== false;
+
+    // Auto-tool 1: Image/Video with sticker intent
+    if (
+      autoTools &&
+      features.sticker &&
+      (msg.message?.imageMessage || msg.message?.videoMessage) &&
+      /(stiker|sticker)/i.test(text || '')
+    ) {
+      this.commandsHandled++;
+      this.addLog('info', `AI Agent Auto-Sticker untuk ${jid}`);
+      await reply({ text: '⏳ Siap, sedang membuat stiker...' });
+      try {
+        const isVideo = Boolean(msg.message.videoMessage);
+        const buffer = await downloadMediaMessage(msg, 'buffer', {});
+        const webp = await bufferToSticker(buffer, isVideo);
+        await reply({ sticker: webp });
+      } catch (err) {
+        this.addLog('error', `Auto-sticker gagal: ${err.message}`);
+        await reply({ text: `Gagal membuat stiker: ${err.message}` });
+      }
+      this.emitState();
+      return;
+    }
+
+    if (!text) return;
+
+    // Auto-tool 2: Social media URL auto-downloader
+    if (autoTools) {
+      const urlMatch = text.match(/https?:\/\/(?:www\.|vm\.|vt\.|m\.)?(?:tiktok\.com|instagram\.com|youtube\.com|youtu\.be|facebook\.com|fb\.watch|x\.com|twitter\.com|pinterest\.com|pin\.it)[^\s]+/i);
+      if (urlMatch) {
+        const url = urlMatch[0];
+        this.commandsHandled++;
+        this.addLog('info', `AI Agent Auto-Download untuk ${jid}`);
+        await reply({ text: '⏳ Link terdeteksi, sedang mengunduh media...' });
+        let result;
+        try {
+          if (/tiktok\.com/i.test(url)) {
+            try {
+              result = await downloadTikTokFallback(url);
+            } catch (_) {
+              result = await downloadVideo(url);
+            }
+          } else {
+            result = await downloadVideo(url);
+          }
+          await reply({
+            video: fs.readFileSync(result.filePath),
+            caption: `✅ Media berhasil diunduh (${result.sizeMb} MB)`
+          });
+        } catch (err) {
+          this.addLog('error', `Auto-download gagal: ${err.message}`);
+          await reply({ text: '❌ Gagal mengunduh media dari tautan tersebut.' });
+        } finally {
+          if (result && result.cleanup) result.cleanup();
+        }
+        this.emitState();
+        return;
+      }
+    }
+
+    // AI Agent conversational reply with memory + knowledge base
+    const active = this.resolveAgentProvider();
+    if (!active) return;
+
+    this.commandsHandled++;
+    this.addLog('info', `AI Agent (${getProviderLabel(active.provider)}) untuk ${jid}`);
+    try {
+      const sysPrompt = [
+        active.prompt || 'Kamu adalah asisten AI pribadi di WhatsApp yang ramah, cerdas, dan membantu. Jawab singkat dan jelas dalam bahasa Indonesia.',
+        agent.knowledgeBase ? `Informasi/Knowledge Base:\n${agent.knowledgeBase}` : ''
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+      const history = this.getMemory(jid);
+      const answer = await askAI({
+        apiKey: active.key,
+        provider: active.provider,
+        systemPrompt: sysPrompt,
+        prompt: text,
+        history
+      });
+      this.pushMemory(jid, 'user', text);
+      this.pushMemory(jid, 'assistant', answer);
+      await reply({ text: answer });
+    } catch (err) {
+      this.addLog('error', `AI Agent gagal: ${err.message}`);
+    }
+    this.emitState();
   }
 }
 

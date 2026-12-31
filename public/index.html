@@ -299,6 +299,48 @@
           </div>
         </form>
       </div>
+
+      <div class="card mt-12">
+        <div class="card-header">
+          <h2>AI Agent Mode (Auto-Reply &amp; Memori)</h2>
+          <span id="agent-status-pill" class="pill pill-offline">OFF</span>
+        </div>
+        <form id="agent-form" class="pairing-form">
+          <label class="toggle-item" style="padding-top:0">
+            <div>
+              <strong>Auto-Reply Chat Pribadi</strong>
+              <span class="muted small-text">Balas otomatis tanpa prefix <code>.ai</code></span>
+            </div>
+            <input type="checkbox" id="agent-auto-reply" class="toggle" />
+          </label>
+          <label class="toggle-item">
+            <div>
+              <strong>Auto-Tools (Downloader &amp; Stiker)</strong>
+              <span class="muted small-text">Otomatis unduh link sosmed &amp; buat stiker</span>
+            </div>
+            <input type="checkbox" id="agent-auto-tools" class="toggle" />
+          </label>
+          <label for="agent-provider">Provider AI Utama untuk Agent</label>
+          <select id="agent-provider" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:0.95rem;">
+            <option value="auto">Otomatis (yang sudah terhubung)</option>
+            <option value="ai">Groq / Utama</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="deepseek">DeepSeek</option>
+          </select>
+          <label for="agent-kb">Persona / Knowledge Base (FAQ, info bisnis, dll.)</label>
+          <textarea
+            id="agent-kb"
+            rows="4"
+            placeholder="Contoh: Kamu adalah admin toko X. Jam buka 08.00–21.00. Harga paket mulai Rp50.000..."
+            style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font-family:inherit;font-size:0.9rem;resize:vertical;"
+          ></textarea>
+          <span id="agent-memory-info" class="muted small-text">Memori aktif: 0 obrolan</span>
+          <div class="btn-group">
+            <button type="submit" class="btn btn-primary" style="flex:1">Simpan Pengaturan Agent</button>
+            <button type="button" id="btn-agent-reset" class="btn btn-outline btn-sm">Reset Memori</button>
+          </div>
+        </form>
+      </div>
     </section>
 
     <!-- Section: Menu (.menu) -->

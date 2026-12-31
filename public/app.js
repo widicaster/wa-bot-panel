@@ -14,7 +14,8 @@ const MENU_CATEGORIES = [
       { cmd: 'ask <pertanyaan>', desc: 'Alias tanya AI' },
       { cmd: 'gemini <pertanyaan>', desc: 'Tanya AI Gemini' },
       { cmd: 'deepseek <pertanyaan>', desc: 'Tanya AI DeepSeek' },
-      { cmd: 'ds <pertanyaan>', desc: 'Alias DeepSeek' }
+      { cmd: 'ds <pertanyaan>', desc: 'Alias DeepSeek' },
+      { cmd: 'reset', desc: 'Reset memori obrolan AI' }
     ]
   },
   {
@@ -218,6 +219,26 @@ function renderState(state) {
       if (document.activeElement !== el('input-deepseek-prompt')) {
         el('input-deepseek-prompt').value = ds.systemPrompt || '';
       }
+    }
+    if (state.settings.agent) {
+      const ag = state.settings.agent;
+      const agPill = el('agent-status-pill');
+      if (ag.autoReply) {
+        agPill.textContent = 'ON';
+        agPill.className = 'pill pill-online';
+      } else {
+        agPill.textContent = 'OFF';
+        agPill.className = 'pill pill-offline';
+      }
+      el('agent-auto-reply').checked = Boolean(ag.autoReply);
+      el('agent-auto-tools').checked = ag.autoTools !== false;
+      if (document.activeElement !== el('agent-provider')) {
+        el('agent-provider').value = ag.provider || 'auto';
+      }
+      if (document.activeElement !== el('agent-kb')) {
+        el('agent-kb').value = ag.knowledgeBase || '';
+      }
+      el('agent-memory-info').textContent = `Memori aktif: ${ag.activeChats || 0} obrolan`;
     }
     renderMenuGrid(currentPrefix);
   }
@@ -506,6 +527,36 @@ el('btn-deepseek-clear').addEventListener('click', async () => {
     await apiFetch('/api/deepseek/clear', { method: 'POST' });
     el('input-deepseek-key').value = '';
     showToast('API Key DeepSeek dihapus');
+  } catch (err) {
+    showToast(`Gagal: ${err.message}`);
+  }
+});
+
+// Save AI Agent settings
+el('agent-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await apiFetch('/api/agent/save', {
+      method: 'POST',
+      body: JSON.stringify({
+        autoReply: el('agent-auto-reply').checked,
+        autoTools: el('agent-auto-tools').checked,
+        provider: el('agent-provider').value,
+        knowledgeBase: el('agent-kb').value.trim()
+      })
+    });
+    showToast('Pengaturan AI Agent disimpan');
+  } catch (err) {
+    showToast(`Gagal: ${err.message}`);
+  }
+});
+
+// Reset AI Agent memory
+el('btn-agent-reset').addEventListener('click', async () => {
+  if (!confirm('Hapus semua memori percakapan AI Agent?')) return;
+  try {
+    await apiFetch('/api/agent/reset-memory', { method: 'POST' });
+    showToast('Memori AI Agent direset');
   } catch (err) {
     showToast(`Gagal: ${err.message}`);
   }
