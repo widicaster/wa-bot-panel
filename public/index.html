@@ -209,6 +209,13 @@
             </div>
             <input type="checkbox" class="toggle" data-feature="gemini" />
           </label>
+          <label class="toggle-item">
+            <div>
+              <strong>AI DeepSeek</strong>
+              <span class="muted small-text"><code>.deepseek</code> / <code>.ds</code></span>
+            </div>
+            <input type="checkbox" class="toggle" data-feature="deepseek" />
+          </label>
         </div>
       </div>
 
@@ -262,6 +269,33 @@
           <div class="btn-group">
             <button type="submit" class="btn btn-primary" style="flex:1">Simpan &amp; Hubungkan Gemini</button>
             <button type="button" id="btn-gemini-clear" class="btn btn-danger btn-sm">Hapus Key</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card mt-12">
+        <div class="card-header">
+          <h2>Pengaturan AI DeepSeek (Paste API Key)</h2>
+          <span id="deepseek-status-pill" class="pill pill-offline">Belum diatur</span>
+        </div>
+        <form id="deepseek-form" class="pairing-form">
+          <label for="input-deepseek-key">API Key DeepSeek</label>
+          <input
+            type="password"
+            id="input-deepseek-key"
+            placeholder="Paste API key DeepSeek di sini (sk-...)"
+            autocomplete="off"
+          />
+          <span id="deepseek-masked-info" class="muted small-text hidden"></span>
+          <label for="input-deepseek-prompt">Instruksi / Gaya Bahasa DeepSeek (Opsional)</label>
+          <input
+            type="text"
+            id="input-deepseek-prompt"
+            placeholder="Contoh: Jawab singkat, cerdas, dan jelas dalam bahasa Indonesia"
+          />
+          <div class="btn-group">
+            <button type="submit" class="btn btn-primary" style="flex:1">Simpan &amp; Hubungkan DeepSeek</button>
+            <button type="button" id="btn-deepseek-clear" class="btn btn-danger btn-sm">Hapus Key</button>
           </div>
         </form>
       </div>

@@ -15,7 +15,8 @@ function getProviderLabel(provider) {
     gemini: 'Google Gemini',
     openai: 'OpenAI',
     groq: 'Groq',
-    anthropic: 'Anthropic Claude'
+    anthropic: 'Anthropic Claude',
+    deepseek: 'DeepSeek'
   };
   return map[provider] || provider || 'Belum diatur';
 }
@@ -195,6 +196,21 @@ async function askAI({ apiKey, provider, model, systemPrompt, prompt }) {
       const dynamicModel = await fetchGroqActiveModel(key);
       if (dynamicModel && !tryModels.includes(dynamicModel)) {
         return await callOpenAICompatible({ endpoint, key, model: dynamicModel, sys, prompt });
+      }
+      throw lastErr;
+    }
+
+    if (activeProvider === 'deepseek') {
+      const endpoint = 'https://api.deepseek.com/chat/completions';
+      const tryModels = model ? [model] : ['deepseek-chat', 'deepseek-reasoner'];
+      let lastErr;
+      for (const m of tryModels) {
+        try {
+          return await callOpenAICompatible({ endpoint, key, model: m, sys, prompt });
+        } catch (err) {
+          lastErr = err;
+          if (err.response?.status !== 404 && err.response?.status !== 400) throw err;
+        }
       }
       throw lastErr;
     }

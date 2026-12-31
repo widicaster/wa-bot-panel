@@ -103,6 +103,17 @@ app.post('/api/gemini/clear', authMiddleware, (_req, res) => {
   res.json({ ok: true, settings: updated });
 });
 
+app.post('/api/deepseek/save', authMiddleware, (req, res) => {
+  const { apiKey, systemPrompt } = req.body || {};
+  const updated = bot.saveDeepseekConfig({ apiKey, systemPrompt });
+  res.json({ ok: true, settings: updated });
+});
+
+app.post('/api/deepseek/clear', authMiddleware, (_req, res) => {
+  const updated = bot.clearDeepseekConfig();
+  res.json({ ok: true, settings: updated });
+});
+
 io.use((socket, next) => {
   const token = socket.handshake.auth?.token;
   if (!isValidToken(token)) {

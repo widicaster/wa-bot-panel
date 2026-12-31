@@ -12,7 +12,9 @@ const MENU_CATEGORIES = [
     items: [
       { cmd: 'ai <pertanyaan>', desc: 'Tanya AI (Groq)' },
       { cmd: 'ask <pertanyaan>', desc: 'Alias tanya AI' },
-      { cmd: 'gemini <pertanyaan>', desc: 'Tanya AI Gemini' }
+      { cmd: 'gemini <pertanyaan>', desc: 'Tanya AI Gemini' },
+      { cmd: 'deepseek <pertanyaan>', desc: 'Tanya AI DeepSeek' },
+      { cmd: 'ds <pertanyaan>', desc: 'Alias DeepSeek' }
     ]
   },
   {
@@ -197,6 +199,24 @@ function renderState(state) {
       }
       if (document.activeElement !== el('input-gemini-prompt')) {
         el('input-gemini-prompt').value = gm.systemPrompt || '';
+      }
+    }
+    if (state.settings.deepseek) {
+      const ds = state.settings.deepseek;
+      const dsPill = el('deepseek-status-pill');
+      const dsMasked = el('deepseek-masked-info');
+      if (ds.hasKey) {
+        dsPill.textContent = 'Terhubung: DeepSeek';
+        dsPill.className = 'pill pill-online';
+        dsMasked.textContent = `Key aktif: ${ds.maskedKey} (biarkan kosong jika tidak ingin mengganti)`;
+        dsMasked.classList.remove('hidden');
+      } else {
+        dsPill.textContent = 'Belum diatur';
+        dsPill.className = 'pill pill-offline';
+        dsMasked.classList.add('hidden');
+      }
+      if (document.activeElement !== el('input-deepseek-prompt')) {
+        el('input-deepseek-prompt').value = ds.systemPrompt || '';
       }
     }
     renderMenuGrid(currentPrefix);
@@ -457,6 +477,35 @@ el('btn-gemini-clear').addEventListener('click', async () => {
     await apiFetch('/api/gemini/clear', { method: 'POST' });
     el('input-gemini-key').value = '';
     showToast('API Key Gemini dihapus');
+  } catch (err) {
+    showToast(`Gagal: ${err.message}`);
+  }
+});
+
+// Save DeepSeek API Key & connect
+el('deepseek-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const apiKey = el('input-deepseek-key').value.trim();
+  const systemPrompt = el('input-deepseek-prompt').value.trim();
+  try {
+    await apiFetch('/api/deepseek/save', {
+      method: 'POST',
+      body: JSON.stringify({ apiKey, systemPrompt })
+    });
+    el('input-deepseek-key').value = '';
+    showToast(apiKey ? 'AI DeepSeek terhubung' : 'Instruksi DeepSeek disimpan');
+  } catch (err) {
+    showToast(`Gagal: ${err.message}`);
+  }
+});
+
+// Clear DeepSeek API Key
+el('btn-deepseek-clear').addEventListener('click', async () => {
+  if (!confirm('Hapus API Key AI DeepSeek yang tersimpan?')) return;
+  try {
+    await apiFetch('/api/deepseek/clear', { method: 'POST' });
+    el('input-deepseek-key').value = '';
+    showToast('API Key DeepSeek dihapus');
   } catch (err) {
     showToast(`Gagal: ${err.message}`);
   }

@@ -44,7 +44,8 @@ const DEFAULT_SETTINGS = {
     pinterest: true,
     sticker: true,
     ai: true,
-    gemini: true
+    gemini: true,
+    deepseek: true
   },
   ai: {
     apiKey: '',
@@ -54,13 +55,18 @@ const DEFAULT_SETTINGS = {
   gemini: {
     apiKey: '',
     systemPrompt: ''
+  },
+  deepseek: {
+    apiKey: '',
+    systemPrompt: ''
   }
 };
 
-function buildMenuText(botName, prefix, features, aiConnected, geminiConnected) {
+function buildMenuText(botName, prefix, features, aiConnected, geminiConnected, deepseekConnected) {
   const flag = (on) => (on ? '✅' : '⛔');
   const aiStatus = features.ai && aiConnected ? '✅' : '⛔';
   const geminiStatus = features.gemini && geminiConnected ? '✅' : '⛔';
+  const deepseekStatus = features.deepseek && deepseekConnected ? '✅' : '⛔';
   return [
     `╭─「 *${botName}* 」`,
     `│ Prefix: \`${prefix}\``,
@@ -70,6 +76,8 @@ function buildMenuText(botName, prefix, features, aiConnected, geminiConnected) 
     `│ ${aiStatus} \`${prefix}ai <pertanyaan>\` — Tanya AI (Groq)`,
     `│ ${aiStatus} \`${prefix}ask <pertanyaan>\` — Alias tanya AI`,
     `│ ${geminiStatus} \`${prefix}gemini <pertanyaan>\` — Tanya AI Gemini`,
+    `│ ${deepseekStatus} \`${prefix}deepseek <pertanyaan>\` — Tanya AI DeepSeek`,
+    `│ ${deepseekStatus} \`${prefix}ds <pertanyaan>\` — Alias DeepSeek`,
     `╰──────────────────`,
     '',
     `╭─「 *📥 DOWNLOADER SOSMED* 」`,
@@ -129,7 +137,8 @@ class WhatsAppBotManager {
           ...raw,
           features,
           ai: { ...DEFAULT_SETTINGS.ai, ...(raw.ai || {}) },
-          gemini: { ...DEFAULT_SETTINGS.gemini, ...(raw.gemini || {}) }
+          gemini: { ...DEFAULT_SETTINGS.gemini, ...(raw.gemini || {}) },
+          deepseek: { ...DEFAULT_SETTINGS.deepseek, ...(raw.deepseek || {}) }
         };
       }
     } catch (_) {}
@@ -212,10 +221,35 @@ class WhatsAppBotManager {
     return this.getPublicSettings();
   }
 
+  saveDeepseekConfig({ apiKey, systemPrompt }) {
+    const nextDs = { ...this.settings.deepseek };
+    if (typeof apiKey === 'string' && apiKey.trim()) {
+      nextDs.apiKey = apiKey.trim();
+      this.settings.features.deepseek = true;
+      this.addLog('success', 'AI DeepSeek terhubung.');
+    }
+    if (typeof systemPrompt === 'string') {
+      nextDs.systemPrompt = systemPrompt.trim();
+    }
+    this.settings.deepseek = nextDs;
+    this.persistSettings();
+    this.emitState();
+    return this.getPublicSettings();
+  }
+
+  clearDeepseekConfig() {
+    this.settings.deepseek = { apiKey: '', systemPrompt: '' };
+    this.addLog('warn', 'API Key AI DeepSeek dihapus.');
+    this.persistSettings();
+    this.emitState();
+    return this.getPublicSettings();
+  }
+
   getPublicSettings() {
     const aiKey = this.settings.ai?.apiKey || '';
     const provider = this.settings.ai?.provider || detectProvider(aiKey) || '';
     const geminiKey = this.settings.gemini?.apiKey || '';
+    const deepseekKey = this.settings.deepseek?.apiKey || '';
     return {
       prefix: this.settings.prefix,
       botName: this.settings.botName,
@@ -231,6 +265,11 @@ class WhatsAppBotManager {
         hasKey: Boolean(geminiKey),
         maskedKey: maskApiKey(geminiKey),
         systemPrompt: this.settings.gemini?.systemPrompt || ''
+      },
+      deepseek: {
+        hasKey: Boolean(deepseekKey),
+        maskedKey: maskApiKey(deepseekKey),
+        systemPrompt: this.settings.deepseek?.systemPrompt || ''
       }
     };
   }
@@ -442,6 +481,7 @@ class WhatsAppBotManager {
     const features = this.settings.features;
     const aiConnected = Boolean(this.settings.ai?.apiKey);
     const geminiConnected = Boolean(this.settings.gemini?.apiKey);
+    const deepseekConnected = Boolean(this.settings.deepseek?.apiKey);
 
     const reply = (content) => this.sock.sendMessage(jid, content, { quoted: msg });
 
@@ -449,7 +489,7 @@ class WhatsAppBotManager {
     if (cmd === 'menu' || cmd === 'help' || cmd === 'allmenu') {
       this.commandsHandled++;
       this.addLog('info', `Perintah ${prefix}${cmd} dari ${jid}`);
-      await reply({ text: buildMenuText(this.settings.botName, prefix, features, aiConnected, geminiConnected) });
+      await reply({ text: buildMenuText(this.settings.botName, prefix, features, aiConnected, geminiConnected, deepseekConnected) });
       this.emitState();
       return;
     }
@@ -499,6 +539,31 @@ class WhatsAppBotManager {
       } catch (err) {
         this.addLog('error', `AI Gemini gagal: ${err.message}`);
         await reply({ text: `❌ Gagal mendapat jawaban Gemini.\nPeriksa kembali API Key Gemini di web panel.` });
+      }
+      this.emitState();
+      return;
+    }
+
+    // AI DEEPSEEK
+    if (cmd === 'deepseek' || cmd === 'ds') {
+      if (!features.deepseek) return reply({ text: 'Fitur AI DeepSeek sedang dinonaktifkan dari panel.' });
+      if (!deepseekConnected) return reply({ text: 'AI DeepSeek belum terhubung. Silakan paste API Key DeepSeek di web panel tab *Fitur*.' });
+      if (!arg) return reply({ text: `Tanyakan sesuatu ke DeepSeek.\nContoh: \`${prefix}deepseek jelaskan cara kerja VPN\`` });
+
+      this.commandsHandled++;
+      this.addLog('info', `AI DeepSeek untuk ${jid}`);
+      await reply({ text: '⏳ DeepSeek sedang berpikir...' });
+      try {
+        const answer = await askAI({
+          apiKey: this.settings.deepseek.apiKey,
+          provider: 'deepseek',
+          systemPrompt: this.settings.deepseek.systemPrompt,
+          prompt: arg
+        });
+        await reply({ text: answer });
+      } catch (err) {
+        this.addLog('error', `AI DeepSeek gagal: ${err.message}`);
+        await reply({ text: `❌ Gagal mendapat jawaban DeepSeek.\nPeriksa kembali API Key DeepSeek di web panel.` });
       }
       this.emitState();
       return;
