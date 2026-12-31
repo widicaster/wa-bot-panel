@@ -59,10 +59,11 @@
       </div>
     </section>
 
-    <!-- Clean Navigation Bar -->
+    <!-- Clean 5-Tab Navigation Bar -->
     <nav class="nav-bar" aria-label="Navigasi Panel">
       <button class="nav-btn active" data-section="koneksi">Koneksi</button>
       <button class="nav-btn" data-section="fitur">Fitur</button>
+      <button class="nav-btn" data-section="ai">AI</button>
       <button class="nav-btn" data-section="menu">Menu</button>
       <button class="nav-btn" data-section="log">Log</button>
     </nav>
@@ -122,7 +123,7 @@
       </div>
     </section>
 
-    <!-- Section: Fitur -->
+    <!-- Section: Fitur (Table Layout) -->
     <section id="section-fitur" class="nav-section">
       <div class="card">
         <div class="card-header">
@@ -143,80 +144,160 @@
 
       <div class="card mt-12">
         <div class="card-header">
-          <h2>Toggle Fitur Bot</h2>
+          <h2>Tabel Fitur Bot</h2>
         </div>
-        <div class="feature-list">
-          <label class="toggle-item">
-            <div>
-              <strong>TikTok Downloader</strong>
-              <span class="muted small-text"><code>.tt</code> &amp; <code>.ttmp3</code></span>
-            </div>
-            <input type="checkbox" class="toggle" data-feature="tiktok" />
-          </label>
-          <label class="toggle-item">
-            <div>
-              <strong>Instagram Downloader</strong>
-              <span class="muted small-text"><code>.ig</code></span>
-            </div>
-            <input type="checkbox" class="toggle" data-feature="instagram" />
-          </label>
-          <label class="toggle-item">
-            <div>
-              <strong>YouTube MP3 / MP4</strong>
-              <span class="muted small-text"><code>.ytmp3</code> &amp; <code>.ytmp4</code></span>
-            </div>
-            <input type="checkbox" class="toggle" data-feature="youtube" />
-          </label>
-          <label class="toggle-item">
-            <div>
-              <strong>Facebook Downloader</strong>
-              <span class="muted small-text"><code>.fb</code></span>
-            </div>
-            <input type="checkbox" class="toggle" data-feature="facebook" />
-          </label>
-          <label class="toggle-item">
-            <div>
-              <strong>X / Twitter Downloader</strong>
-              <span class="muted small-text"><code>.tw</code> / <code>.x</code></span>
-            </div>
-            <input type="checkbox" class="toggle" data-feature="twitter" />
-          </label>
-          <label class="toggle-item">
-            <div>
-              <strong>Pinterest Downloader</strong>
-              <span class="muted small-text"><code>.pin</code></span>
-            </div>
-            <input type="checkbox" class="toggle" data-feature="pinterest" />
-          </label>
-          <label class="toggle-item">
-            <div>
-              <strong>Sticker &amp; ToImage</strong>
-              <span class="muted small-text"><code>.s</code>, <code>.sticker</code>, <code>.stikeraudio</code>, <code>.toimg</code></span>
-            </div>
-            <input type="checkbox" class="toggle" data-feature="sticker" />
-          </label>
-          <label class="toggle-item">
-            <div>
-              <strong>AI Assistant (Groq)</strong>
-              <span class="muted small-text"><code>.ai</code> / <code>.ask</code></span>
-            </div>
-            <input type="checkbox" class="toggle" data-feature="ai" />
-          </label>
-          <label class="toggle-item">
-            <div>
-              <strong>AI Gemini</strong>
-              <span class="muted small-text"><code>.gemini</code></span>
-            </div>
-            <input type="checkbox" class="toggle" data-feature="gemini" />
-          </label>
-          <label class="toggle-item">
-            <div>
-              <strong>AI DeepSeek</strong>
-              <span class="muted small-text"><code>.deepseek</code> / <code>.ds</code></span>
-            </div>
-            <input type="checkbox" class="toggle" data-feature="deepseek" />
-          </label>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Fitur</th>
+                <th>Perintah</th>
+                <th class="text-right">Aktif</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>TikTok Downloader</strong></td>
+                <td><code>.tt</code> <code>.ttmp3</code></td>
+                <td class="text-right"><input type="checkbox" class="toggle" data-feature="tiktok" /></td>
+              </tr>
+              <tr>
+                <td><strong>Instagram Downloader</strong></td>
+                <td><code>.ig</code></td>
+                <td class="text-right"><input type="checkbox" class="toggle" data-feature="instagram" /></td>
+              </tr>
+              <tr>
+                <td><strong>YouTube MP3 / MP4</strong></td>
+                <td><code>.ytmp3</code> <code>.ytmp4</code></td>
+                <td class="text-right"><input type="checkbox" class="toggle" data-feature="youtube" /></td>
+              </tr>
+              <tr>
+                <td><strong>Facebook Downloader</strong></td>
+                <td><code>.fb</code></td>
+                <td class="text-right"><input type="checkbox" class="toggle" data-feature="facebook" /></td>
+              </tr>
+              <tr>
+                <td><strong>X / Twitter Downloader</strong></td>
+                <td><code>.tw</code> <code>.x</code></td>
+                <td class="text-right"><input type="checkbox" class="toggle" data-feature="twitter" /></td>
+              </tr>
+              <tr>
+                <td><strong>Pinterest Downloader</strong></td>
+                <td><code>.pin</code></td>
+                <td class="text-right"><input type="checkbox" class="toggle" data-feature="pinterest" /></td>
+              </tr>
+              <tr>
+                <td><strong>Sticker &amp; ToImage</strong></td>
+                <td><code>.s</code> <code>.stikeraudio</code> <code>.toimg</code></td>
+                <td class="text-right"><input type="checkbox" class="toggle" data-feature="sticker" /></td>
+              </tr>
+              <tr>
+                <td><strong>AI Assistant (Groq)</strong></td>
+                <td><code>.ai</code> <code>.ask</code></td>
+                <td class="text-right"><input type="checkbox" class="toggle" data-feature="ai" /></td>
+              </tr>
+              <tr>
+                <td><strong>AI Gemini</strong></td>
+                <td><code>.gemini</code></td>
+                <td class="text-right"><input type="checkbox" class="toggle" data-feature="gemini" /></td>
+              </tr>
+              <tr>
+                <td><strong>AI DeepSeek</strong></td>
+                <td><code>.deepseek</code> <code>.ds</code></td>
+                <td class="text-right"><input type="checkbox" class="toggle" data-feature="deepseek" /></td>
+              </tr>
+            </tbody>
+          </table>
         </div>
+      </div>
+    </section>
+
+    <!-- Section: AI (Dedicated Navigation Panel) -->
+    <section id="section-ai" class="nav-section">
+      <div class="card">
+        <div class="card-header">
+          <h2>Ringkasan Provider AI</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Provider</th>
+                <th>Perintah</th>
+                <th>Status</th>
+                <th>Key Aktif</th>
+              </tr>
+            </thead>
+            <tbody id="ai-summary-tbody">
+              <tr>
+                <td><strong>Groq / Utama</strong></td>
+                <td><code>.ai</code> <code>.ask</code></td>
+                <td><span class="pill pill-offline">Belum diatur</span></td>
+                <td class="muted">-</td>
+              </tr>
+              <tr>
+                <td><strong>Google Gemini</strong></td>
+                <td><code>.gemini</code></td>
+                <td><span class="pill pill-offline">Belum diatur</span></td>
+                <td class="muted">-</td>
+              </tr>
+              <tr>
+                <td><strong>DeepSeek</strong></td>
+                <td><code>.deepseek</code> <code>.ds</code></td>
+                <td><span class="pill pill-offline">Belum diatur</span></td>
+                <td class="muted">-</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card mt-12">
+        <div class="card-header">
+          <h2>AI Agent Mode (Auto-Reply &amp; Memori)</h2>
+          <span id="agent-status-pill" class="pill pill-offline">OFF</span>
+        </div>
+        <form id="agent-form" class="pairing-form">
+          <div class="table-wrap">
+            <table class="data-table">
+              <tbody>
+                <tr>
+                  <td>
+                    <strong>Auto-Reply Chat Pribadi</strong>
+                    <div class="muted small-text">Balas otomatis tanpa prefix <code>.ai</code></div>
+                  </td>
+                  <td class="text-right"><input type="checkbox" id="agent-auto-reply" class="toggle" /></td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>Auto-Tools (Downloader &amp; Stiker)</strong>
+                    <div class="muted small-text">Otomatis unduh link sosmed &amp; buat stiker</div>
+                  </td>
+                  <td class="text-right"><input type="checkbox" id="agent-auto-tools" class="toggle" /></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <label for="agent-provider">Provider AI Utama untuk Agent</label>
+          <select id="agent-provider" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:0.95rem;">
+            <option value="auto">Otomatis (yang sudah terhubung)</option>
+            <option value="ai">Groq / Utama</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="deepseek">DeepSeek</option>
+          </select>
+          <label for="agent-kb">Persona / Knowledge Base (FAQ, info bisnis, dll.)</label>
+          <textarea
+            id="agent-kb"
+            rows="4"
+            placeholder="Contoh: Kamu adalah admin toko X. Jam buka 08.00–21.00. Harga paket mulai Rp50.000..."
+            style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font-family:inherit;font-size:0.9rem;resize:vertical;"
+          ></textarea>
+          <span id="agent-memory-info" class="muted small-text">Memori aktif: 0 obrolan</span>
+          <div class="btn-group">
+            <button type="submit" class="btn btn-primary" style="flex:1">Simpan Pengaturan Agent</button>
+            <button type="button" id="btn-agent-reset" class="btn btn-outline btn-sm">Reset Memori</button>
+          </div>
+        </form>
       </div>
 
       <div class="card mt-12">
@@ -299,56 +380,14 @@
           </div>
         </form>
       </div>
-
-      <div class="card mt-12">
-        <div class="card-header">
-          <h2>AI Agent Mode (Auto-Reply &amp; Memori)</h2>
-          <span id="agent-status-pill" class="pill pill-offline">OFF</span>
-        </div>
-        <form id="agent-form" class="pairing-form">
-          <label class="toggle-item" style="padding-top:0">
-            <div>
-              <strong>Auto-Reply Chat Pribadi</strong>
-              <span class="muted small-text">Balas otomatis tanpa prefix <code>.ai</code></span>
-            </div>
-            <input type="checkbox" id="agent-auto-reply" class="toggle" />
-          </label>
-          <label class="toggle-item">
-            <div>
-              <strong>Auto-Tools (Downloader &amp; Stiker)</strong>
-              <span class="muted small-text">Otomatis unduh link sosmed &amp; buat stiker</span>
-            </div>
-            <input type="checkbox" id="agent-auto-tools" class="toggle" />
-          </label>
-          <label for="agent-provider">Provider AI Utama untuk Agent</label>
-          <select id="agent-provider" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:0.95rem;">
-            <option value="auto">Otomatis (yang sudah terhubung)</option>
-            <option value="ai">Groq / Utama</option>
-            <option value="gemini">Google Gemini</option>
-            <option value="deepseek">DeepSeek</option>
-          </select>
-          <label for="agent-kb">Persona / Knowledge Base (FAQ, info bisnis, dll.)</label>
-          <textarea
-            id="agent-kb"
-            rows="4"
-            placeholder="Contoh: Kamu adalah admin toko X. Jam buka 08.00–21.00. Harga paket mulai Rp50.000..."
-            style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font-family:inherit;font-size:0.9rem;resize:vertical;"
-          ></textarea>
-          <span id="agent-memory-info" class="muted small-text">Memori aktif: 0 obrolan</span>
-          <div class="btn-group">
-            <button type="submit" class="btn btn-primary" style="flex:1">Simpan Pengaturan Agent</button>
-            <button type="button" id="btn-agent-reset" class="btn btn-outline btn-sm">Reset Memori</button>
-          </div>
-        </form>
-      </div>
     </section>
 
-    <!-- Section: Menu (.menu) -->
+    <!-- Section: Menu (.menu Table Layout) -->
     <section id="section-menu" class="nav-section">
       <div class="card">
         <div class="card-header">
           <h2>Daftar Perintah (<code>.menu</code>)</h2>
-          <span class="muted small-text">Ketuk untuk salin</span>
+          <span class="muted small-text">Ketuk Salin untuk copy</span>
         </div>
         <div id="menu-commands-grid" class="menu-grid"></div>
       </div>

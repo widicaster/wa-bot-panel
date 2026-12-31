@@ -55,22 +55,35 @@ function renderMenuGrid(prefix) {
   if (!grid) return;
   const p = prefix || '.';
   grid.innerHTML = MENU_CATEGORIES.map((cat) => {
-    const itemsHtml = cat.items
+    const rowsHtml = cat.items
       .map(
         (it) => `
-        <button type="button" class="cmd-chip" data-copy="${p}${it.cmd}">
-          <div>
-            <code>${p}${it.cmd}</code><br />
-            <span>${it.desc}</span>
-          </div>
-          <span>Salin</span>
-        </button>`
+        <tr>
+          <td><code>${p}${it.cmd}</code></td>
+          <td>${it.desc}</td>
+          <td class="text-right"><button type="button" class="btn-copy" data-copy="${p}${it.cmd}">Salin</button></td>
+        </tr>`
       )
       .join('');
-    return `<div class="menu-cat"><h3>${cat.title}</h3><div class="menu-items">${itemsHtml}</div></div>`;
+    return `
+      <div class="menu-cat">
+        <h3>${cat.title}</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Perintah</th>
+                <th>Fungsi</th>
+                <th class="text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      </div>`;
   }).join('');
 
-  grid.querySelectorAll('.cmd-chip').forEach((btn) => {
+  grid.querySelectorAll('.btn-copy').forEach((btn) => {
     btn.addEventListener('click', () => {
       const text = btn.dataset.copy;
       navigator.clipboard?.writeText(text).then(
@@ -239,6 +252,41 @@ function renderState(state) {
         el('agent-kb').value = ag.knowledgeBase || '';
       }
       el('agent-memory-info').textContent = `Memori aktif: ${ag.activeChats || 0} obrolan`;
+    }
+    const aiTbody = el('ai-summary-tbody');
+    if (aiTbody) {
+      const p = currentPrefix || '.';
+      const rows = [
+        {
+          name: state.settings.ai?.hasKey ? state.settings.ai.providerLabel : 'Groq / Utama',
+          cmds: `<code>${p}ai</code> <code>${p}ask</code>`,
+          ok: Boolean(state.settings.ai?.hasKey),
+          key: state.settings.ai?.maskedKey || '-'
+        },
+        {
+          name: 'Google Gemini',
+          cmds: `<code>${p}gemini</code>`,
+          ok: Boolean(state.settings.gemini?.hasKey),
+          key: state.settings.gemini?.maskedKey || '-'
+        },
+        {
+          name: 'DeepSeek',
+          cmds: `<code>${p}deepseek</code> <code>${p}ds</code>`,
+          ok: Boolean(state.settings.deepseek?.hasKey),
+          key: state.settings.deepseek?.maskedKey || '-'
+        }
+      ];
+      aiTbody.innerHTML = rows
+        .map(
+          (r) => `
+          <tr>
+            <td><strong>${r.name}</strong></td>
+            <td>${r.cmds}</td>
+            <td><span class="pill ${r.ok ? 'pill-online' : 'pill-offline'}">${r.ok ? 'Terhubung' : 'Belum diatur'}</span></td>
+            <td class="muted">${r.key}</td>
+          </tr>`
+        )
+        .join('');
     }
     renderMenuGrid(currentPrefix);
   }
